@@ -11,15 +11,13 @@ import {
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { getMyOrders } from '../api/orders';
 import { useAuthStore } from '../store/authStore';
+import { formatVnd, getOrderStatusInfo } from '../utils/formatters';
 
 export default function OrderHistoryScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const { token } = useAuthStore();
-
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 
   const fetchOrders = useCallback(async () => {
     if (!token) {
@@ -49,31 +47,6 @@ export default function OrderHistoryScreen({ navigation }) {
   const onRefresh = () => {
     setRefreshing(true);
     fetchOrders();
-  };
-
-  const getStatusBadge = (st) => {
-    switch (st) {
-      case 'cho_xac_nhan':
-        return { label: 'Chờ xác nhận', bg: '#fef3c7', color: '#b45309' };
-      case 'da_xac_nhan':
-      case 'dang_chuan_bi':
-        return { label: 'Đã xác nhận', bg: '#dbeafe', color: '#1d4ed8' };
-      case 'dang_giao':
-        return { label: 'Đang giao hàng', bg: '#e0e7ff', color: '#4338ca' };
-      case 'da_giao':
-        return { label: 'Đã giao hàng', bg: '#dcfce7', color: '#15803d' };
-      case 'da_huy':
-        return { label: 'Đã hủy', bg: '#fee2e2', color: '#b91c1c' };
-      default: {
-        const clean = (st || '')
-          .replace(/da_xac_nhan/gi, 'Đã xác nhận')
-          .replace(/dang_giao/gi, 'Đang giao hàng')
-          .replace(/da_giao/gi, 'Đã giao hàng')
-          .replace(/da_huy/gi, 'Đã hủy')
-          .replace(/cho_xac_nhan/gi, 'Chờ xác nhận');
-        return { label: clean || 'Đang xử lý', bg: '#f1f5f9', color: '#475569' };
-      }
-    }
   };
 
   return (
@@ -113,7 +86,7 @@ export default function OrderHistoryScreen({ navigation }) {
           </View>
         ) : (
           orders.map((item) => {
-            const badge = getStatusBadge(item.trangThaiDonHang);
+            const badge = getOrderStatusInfo(item.trangThaiDonHang);
             const dateStr = item.ngayTao ? new Date(item.ngayTao).toLocaleDateString('vi-VN') : '';
             return (
               <TouchableOpacity

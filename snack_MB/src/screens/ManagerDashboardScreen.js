@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/authStore';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { colors } from '../constants/theme';
+import { formatVnd } from '../utils/formatters';
 import ManagerModuleDetailModal from '../components/ManagerModuleDetailModal';
 import {
   getOrders,
@@ -33,7 +34,6 @@ export default function ManagerDashboardScreen({ navigation }) {
   const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 0) : insets.top;
   const { user } = useAuthStore();
 
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   // Real backend metrics
@@ -59,7 +59,6 @@ export default function ManagerDashboardScreen({ navigation }) {
   const fetchDashboardData = useCallback(async (isRefresh = false) => {
     try {
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
 
       const [ordersRes, revRes, topRes, lowStockRes, importRes, supRes, empRes, promoRes] = await Promise.allSettled([
         getOrders({ trangThaiDonHang: 'cho_xac_nhan', pageSize: 1 }),
@@ -113,7 +112,7 @@ export default function ManagerDashboardScreen({ navigation }) {
             maCode: ord.maCode,
             khachHang: ord.tenNguoiNhan || 'Khách hàng',
             thoiGian: ord.ngayTao ? new Date(ord.ngayTao).toLocaleString('vi-VN') : 'Mới đây',
-            tongTien: new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(ord.tongTienThanhToan || 0),
+            tongTien: formatVnd(ord.tongTienThanhToan),
             thanhToan: ord.trangThaiThanhToan === 'da_thanh_toan' ? 'Đã thanh toán' : 'Chưa thanh toán',
             trangThai: ord.trangThaiDonHang || 'cho_xac_nhan',
             monAn: ord.chiTietDonHangs?.map(c => c.tenSanPham).join(', ') || 'Đơn hàng mới',
@@ -126,7 +125,6 @@ export default function ManagerDashboardScreen({ navigation }) {
     } catch (err) {
       console.warn('Lỗi khi tải dữ liệu điều hành quản lý:', err);
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   }, []);
@@ -153,10 +151,6 @@ export default function ManagerDashboardScreen({ navigation }) {
     } finally {
       setConfirmingOrder(false);
     }
-  };
-
-  const formatVnd = (num) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
   };
 
   const latestRevenue = Array.isArray(revenueData) && revenueData.length > 0 ? revenueData[revenueData.length - 1] : null;
@@ -971,13 +965,6 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 10,
   },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 10,
-    marginTop: 6,
-  },
   kpiCard: {
     flex: 1,
     backgroundColor: '#ffffff',
@@ -1224,12 +1211,6 @@ const styles = StyleSheet.create({
   },
 
   // 5. 10-MODULE GRID
-  modulesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 10,
-  },
   moduleCard: {
     flex: 1,
     backgroundColor: '#ffffff',

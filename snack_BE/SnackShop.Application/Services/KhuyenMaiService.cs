@@ -1,4 +1,3 @@
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using SnackShop.Application.Common;
@@ -12,24 +11,17 @@ namespace SnackShop.Application.Services;
 public class KhuyenMaiService : IKhuyenMaiService
 {
     private readonly IAppDbContext _db;
-    private readonly IMapper _mapper;
 
-    public KhuyenMaiService(IAppDbContext db, IMapper mapper)
+    public KhuyenMaiService(IAppDbContext db)
     {
         _db = db;
-        _mapper = mapper;
     }
 
     public async Task<List<ChuongTrinhKhuyenMaiDto>> GetDangChayAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
-        var list = await _db.ChuongTrinhKhuyenMais
-            .AsNoTracking()
-            .Include(c => c.KhuyenMaiTheoHoaDon)
-            .Include(c => c.KhuyenMaiTheoVoucher)
-            .Include(c => c.KhuyenMaiTheoSanPhams)
-                .ThenInclude(km => km.SanPham)
+        var list = await QueryKhuyenMaiWithDetails()
             .Where(c => c.NgayBatDau <= now && now <= c.NgayKetThuc)
             .OrderByDescending(c => c.NgayBatDau)
             .ToListAsync(cancellationToken);
@@ -52,32 +44,6 @@ public class KhuyenMaiService : IKhuyenMaiService
 
         if (voucher == null)
         {
-            if (code.StartsWith("COMBO_"))
-            {
-                var amountStr = code.Substring("COMBO_".Length);
-                if (decimal.TryParse(amountStr, out var comboDiscount) && comboDiscount > 0)
-                {
-                    var anyCtkm = await _db.ChuongTrinhKhuyenMais
-                        .Select(c => (Guid?)c.MaCtkm)
-                        .FirstOrDefaultAsync(cancellationToken);
-
-                    var tienGiam = Math.Min(comboDiscount, tongTienHang);
-                    return new KiemTraVoucherResponse
-                    {
-                        HopLe = true,
-                        MaCtkm = anyCtkm ?? Guid.Empty,
-                        MaCode = code,
-                        TenKm = "Ưu đãi Combo Ăn Vặt",
-                        LoaiGiamGia = "so_tien",
-                        GiaTriGiam = comboDiscount,
-                        GiaTriDonToiThieu = 0,
-                        GiamToiDa = comboDiscount,
-                        TienGiamGia = tienGiam,
-                        ThongBao = $"Áp dụng ưu đãi Combo thành công. Bạn được giảm {tienGiam:N0}đ."
-                    };
-                }
-            }
-
             throw new AppException("Mã voucher không hợp lệ.", StatusCodes.Status404NotFound);
         }
 
@@ -111,19 +77,7 @@ public class KhuyenMaiService : IKhuyenMaiService
             throw new AppException($"Đơn hàng chưa đạt giá trị tối thiểu {voucher.GiaTriDonToiThieu:N0}đ để áp dụng voucher này.", StatusCodes.Status400BadRequest);
         }
 
-        decimal tienGiamGia = 0;
-        if (voucher.LoaiGiamGia == LoaiGiamGia.PhanTram)
-        {
-            tienGiamGia = tongTienHang * (voucher.GiaTriGiam / 100m);
-            if (voucher.GiamToiDa.HasValue && tienGiamGia > voucher.GiamToiDa.Value)
-            {
-                tienGiamGia = voucher.GiamToiDa.Value;
-            }
-        }
-        else if (voucher.LoaiGiamGia == LoaiGiamGia.SoTien)
-        {
-            tienGiamGia = Math.Min(voucher.GiaTriGiam, tongTienHang);
-        }
+        var tienGiamGia = CalculateOrderDiscount(voucher.LoaiGiamGia, voucher.GiaTriGiam, voucher.GiamToiDa, tongTienHang);
 
         return new KiemTraVoucherResponse
         {
@@ -145,13 +99,7 @@ public class KhuyenMaiService : IKhuyenMaiService
         var page = request.Page < 1 ? 1 : request.Page;
         var pageSize = request.PageSize < 1 ? 20 : (request.PageSize > 100 ? 100 : request.PageSize);
 
-        var query = _db.ChuongTrinhKhuyenMais
-            .AsNoTracking()
-            .Include(c => c.KhuyenMaiTheoHoaDon)
-            .Include(c => c.KhuyenMaiTheoVoucher)
-            .Include(c => c.KhuyenMaiTheoSanPhams)
-                .ThenInclude(km => km.SanPham)
-            .AsQueryable();
+        var query = QueryKhuyenMaiWithDetails();
 
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -199,12 +147,7 @@ public class KhuyenMaiService : IKhuyenMaiService
 
     public async Task<ChuongTrinhKhuyenMaiDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var ctkm = await _db.ChuongTrinhKhuyenMais
-            .AsNoTracking()
-            .Include(c => c.KhuyenMaiTheoHoaDon)
-            .Include(c => c.KhuyenMaiTheoVoucher)
-            .Include(c => c.KhuyenMaiTheoSanPhams)
-                .ThenInclude(km => km.SanPham)
+        var ctkm = await QueryKhuyenMaiWithDetails()
             .FirstOrDefaultAsync(c => c.MaCtkm == id, cancellationToken);
 
         if (ctkm == null)
@@ -255,38 +198,7 @@ public class KhuyenMaiService : IKhuyenMaiService
                         throw new AppException("Danh sách sản phẩm khuyến mãi không được để trống.", StatusCodes.Status400BadRequest);
                     }
 
-                    var distinctProductIds = req.KhuyenMaiTheoSanPhams.Select(p => p.MaSanPham).Distinct().ToList();
-                    if (distinctProductIds.Count != req.KhuyenMaiTheoSanPhams.Count)
-                    {
-                        throw new AppException("Không được chọn trùng sản phẩm trong cùng một chương trình khuyến mãi.", StatusCodes.Status400BadRequest);
-                    }
-
-                    var existingProductIds = await _db.SanPhams
-                        .Where(s => distinctProductIds.Contains(s.MaSanPham))
-                        .Select(s => s.MaSanPham)
-                        .ToListAsync(cancellationToken);
-
-                    var missingIds = distinctProductIds.Except(existingProductIds).ToList();
-                    if (missingIds.Any())
-                    {
-                        throw new AppException($"Sản phẩm với mã '{missingIds.First()}' không tồn tại.", StatusCodes.Status400BadRequest);
-                    }
-
-                    foreach (var item in req.KhuyenMaiTheoSanPhams)
-                    {
-                        var loaiGiam = ParseLoaiGiamGia(item.LoaiGiamGia);
-                        ValidateGiaTriGiam(loaiGiam, item.GiaTriGiam);
-
-                        var kmsp = new KhuyenMaiTheoSanPham
-                        {
-                            MaCtkm = ctkm.MaCtkm,
-                            MaSanPham = item.MaSanPham,
-                            TenKm = string.IsNullOrWhiteSpace(item.TenKm) ? ctkm.TenKm : item.TenKm.Trim(),
-                            LoaiGiamGia = loaiGiam,
-                            GiaTriGiam = item.GiaTriGiam
-                        };
-                        await _db.KhuyenMaiTheoSanPhams.AddAsync(kmsp, cancellationToken);
-                    }
+                    await AddKhuyenMaiSanPhamsAsync(ctkm, req.KhuyenMaiTheoSanPhams, cancellationToken);
                     break;
 
                 case "hoa_don":
@@ -457,39 +369,7 @@ public class KhuyenMaiService : IKhuyenMaiService
         if (req.KhuyenMaiTheoSanPhams != null)
         {
             _db.KhuyenMaiTheoSanPhams.RemoveRange(ctkm.KhuyenMaiTheoSanPhams);
-
-            var distinctProductIds = req.KhuyenMaiTheoSanPhams.Select(p => p.MaSanPham).Distinct().ToList();
-            if (distinctProductIds.Count != req.KhuyenMaiTheoSanPhams.Count)
-            {
-                throw new AppException("Không được chọn trùng sản phẩm trong cùng một chương trình khuyến mãi.", StatusCodes.Status400BadRequest);
-            }
-
-            var existingProductIds = await _db.SanPhams
-                .Where(s => distinctProductIds.Contains(s.MaSanPham))
-                .Select(s => s.MaSanPham)
-                .ToListAsync(cancellationToken);
-
-            var missingIds = distinctProductIds.Except(existingProductIds).ToList();
-            if (missingIds.Any())
-            {
-                throw new AppException($"Sản phẩm với mã '{missingIds.First()}' không tồn tại.", StatusCodes.Status400BadRequest);
-            }
-
-            foreach (var item in req.KhuyenMaiTheoSanPhams)
-            {
-                var loaiGiam = ParseLoaiGiamGia(item.LoaiGiamGia);
-                ValidateGiaTriGiam(loaiGiam, item.GiaTriGiam);
-
-                var kmsp = new KhuyenMaiTheoSanPham
-                {
-                    MaCtkm = ctkm.MaCtkm,
-                    MaSanPham = item.MaSanPham,
-                    TenKm = string.IsNullOrWhiteSpace(item.TenKm) ? ctkm.TenKm : item.TenKm.Trim(),
-                    LoaiGiamGia = loaiGiam,
-                    GiaTriGiam = item.GiaTriGiam
-                };
-                await _db.KhuyenMaiTheoSanPhams.AddAsync(kmsp, cancellationToken);
-            }
+            await AddKhuyenMaiSanPhamsAsync(ctkm, req.KhuyenMaiTheoSanPhams, cancellationToken);
         }
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -553,21 +433,7 @@ public class KhuyenMaiService : IKhuyenMaiService
                 return 0;
             }
 
-            decimal giam = 0;
-            if (vc.LoaiGiamGia == LoaiGiamGia.PhanTram)
-            {
-                giam = tongTienHang * (vc.GiaTriGiam / 100m);
-                if (vc.GiamToiDa.HasValue && giam > vc.GiamToiDa.Value)
-                {
-                    giam = vc.GiamToiDa.Value;
-                }
-            }
-            else
-            {
-                giam = Math.Min(vc.GiaTriGiam, tongTienHang);
-            }
-
-            return giam;
+            return CalculateOrderDiscount(vc.LoaiGiamGia, vc.GiaTriGiam, vc.GiamToiDa, tongTienHang);
         }
 
         if (ctkm.KhuyenMaiTheoHoaDon != null)
@@ -578,24 +444,73 @@ public class KhuyenMaiService : IKhuyenMaiService
                 return 0;
             }
 
-            decimal giam = 0;
-            if (hd.LoaiGiamGia == LoaiGiamGia.PhanTram)
-            {
-                giam = tongTienHang * (hd.GiaTriGiam / 100m);
-                if (hd.GiamToiDa.HasValue && giam > hd.GiamToiDa.Value)
-                {
-                    giam = hd.GiamToiDa.Value;
-                }
-            }
-            else
-            {
-                giam = Math.Min(hd.GiaTriGiam, tongTienHang);
-            }
-
-            return giam;
+            return CalculateOrderDiscount(hd.LoaiGiamGia, hd.GiaTriGiam, hd.GiamToiDa, tongTienHang);
         }
 
         return 0;
+    }
+
+    private IQueryable<ChuongTrinhKhuyenMai> QueryKhuyenMaiWithDetails() =>
+        _db.ChuongTrinhKhuyenMais
+            .AsNoTracking()
+            .Include(c => c.KhuyenMaiTheoHoaDon)
+            .Include(c => c.KhuyenMaiTheoVoucher)
+            .Include(c => c.KhuyenMaiTheoSanPhams)
+                .ThenInclude(km => km.SanPham);
+
+    private static decimal CalculateOrderDiscount(LoaiGiamGia loaiGiamGia, decimal giaTriGiam, decimal? giamToiDa, decimal tongTienHang)
+    {
+        if (loaiGiamGia == LoaiGiamGia.PhanTram)
+        {
+            var discount = tongTienHang * (giaTriGiam / 100m);
+            return giamToiDa.HasValue && discount > giamToiDa.Value ? giamToiDa.Value : discount;
+        }
+
+        if (loaiGiamGia == LoaiGiamGia.SoTien)
+        {
+            return Math.Min(giaTriGiam, tongTienHang);
+        }
+
+        return 0;
+    }
+
+    private async Task AddKhuyenMaiSanPhamsAsync(
+        ChuongTrinhKhuyenMai ctkm,
+        List<CreateKhuyenMaiSanPhamItem> items,
+        CancellationToken cancellationToken)
+    {
+        var distinctProductIds = items.Select(p => p.MaSanPham).Distinct().ToList();
+        if (distinctProductIds.Count != items.Count)
+        {
+            throw new AppException("Không được chọn trùng sản phẩm trong cùng một chương trình khuyến mãi.", StatusCodes.Status400BadRequest);
+        }
+
+        var existingProductIds = await _db.SanPhams
+            .Where(s => distinctProductIds.Contains(s.MaSanPham))
+            .Select(s => s.MaSanPham)
+            .ToListAsync(cancellationToken);
+
+        var missingIds = distinctProductIds.Except(existingProductIds).ToList();
+        if (missingIds.Any())
+        {
+            throw new AppException($"Sản phẩm với mã '{missingIds.First()}' không tồn tại.", StatusCodes.Status400BadRequest);
+        }
+
+        foreach (var item in items)
+        {
+            var loaiGiam = ParseLoaiGiamGia(item.LoaiGiamGia);
+            ValidateGiaTriGiam(loaiGiam, item.GiaTriGiam);
+
+            var kmsp = new KhuyenMaiTheoSanPham
+            {
+                MaCtkm = ctkm.MaCtkm,
+                MaSanPham = item.MaSanPham,
+                TenKm = string.IsNullOrWhiteSpace(item.TenKm) ? ctkm.TenKm : item.TenKm.Trim(),
+                LoaiGiamGia = loaiGiam,
+                GiaTriGiam = item.GiaTriGiam
+            };
+            await _db.KhuyenMaiTheoSanPhams.AddAsync(kmsp, cancellationToken);
+        }
     }
 
     private static ChuongTrinhKhuyenMaiDto MapToDto(ChuongTrinhKhuyenMai c)

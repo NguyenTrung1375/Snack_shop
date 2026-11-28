@@ -9,7 +9,6 @@ import {
   Radio, 
   Typography, 
   Divider, 
-  Space, 
   Tag, 
   message, 
   Image, 
@@ -20,17 +19,14 @@ import {
   CheckCircleFilled, 
   SafetyCertificateOutlined, 
   ThunderboltOutlined, 
-  DollarOutlined, 
-  ShoppingOutlined, 
   ArrowLeftOutlined,
   TagOutlined,
   CloseCircleOutlined
 } from '@ant-design/icons';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCartQuery } from '../../features/cart/hooks';
 import { useCreateOrder, useCalculateTempOrder } from '../../features/orders/hooks';
 import { useAuthStore } from '../../shared/auth/authStore';
-import { useComboCartStore } from '../../features/cart/comboCartStore';
 import { formatVnd } from '../../shared/utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
@@ -38,15 +34,13 @@ const { Title, Text, Paragraph } = Typography;
 export default function CheckoutPage() {
   const [form] = Form.useForm();
   const navigate = useNavigate();
-  const location = useLocation();
   const { user } = useAuthStore();
-  const { appliedComboVouchers, clearComboVouchers, getPrimaryComboVoucherCode } = useComboCartStore();
 
   const { data: cartItems = [], isLoading: isLoadingCart } = useCartQuery();
   const { mutateAsync: createOrder, isPending: isSubmitting } = useCreateOrder();
   const { mutateAsync: calculateTempOrder, isPending: isCalculating } = useCalculateTempOrder();
 
-  const [voucherCode, setVoucherCode] = useState(() => location.state?.comboVoucherCode || getPrimaryComboVoucherCode() || '');
+  const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [tempCalculation, setTempCalculation] = useState(null);
   const [calcError, setCalcError] = useState('');
@@ -97,10 +91,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (cartItems.length > 0) {
-      const codeToUse = appliedVoucher || location.state?.comboVoucherCode || getPrimaryComboVoucherCode();
-      if (codeToUse) {
-        setVoucherCode(codeToUse);
-        runCalculation(codeToUse);
+      if (appliedVoucher) {
+        setVoucherCode(appliedVoucher);
+        runCalculation(appliedVoucher);
       } else {
         runCalculation(null);
       }
@@ -146,7 +139,6 @@ export default function CheckoutPage() {
       };
 
       const result = await createOrder(payload);
-      if (clearComboVouchers) clearComboVouchers();
       message.success(`Đặt hàng thành công! Mã đơn hàng: ${result.maCode || ''}`);
       navigate('/don-hang');
     } catch (err) {
@@ -429,16 +421,7 @@ export default function CheckoutPage() {
                 }}
               >
                 {cartItems.map((item) => {
-                  const comboVoucher = (appliedComboVouchers || []).find(
-                    (v) => v.itemIds && v.itemIds.includes(item.maSanPham)
-                  );
-                  const discountPercent = comboVoucher
-                    ? (comboVoucher.discountPercent || Math.round((comboVoucher.savedAmount / (comboVoucher.originalPrice || 1)) * 100))
-                    : null;
-                  const effectiveUnitPrice = discountPercent 
-                    ? Math.round(item.giaBan * (1 - (discountPercent / 100))) 
-                    : item.giaBan;
-                  const itemTotal = effectiveUnitPrice * item.soLuong;
+                  const itemTotal = item.thanhTien || (item.giaBan * item.soLuong);
 
                   return (
                     <div 
@@ -475,18 +458,8 @@ export default function CheckoutPage() {
                           {item.tenSanPham}
                         </div>
                         <div style={{ fontSize: '0.8rem', color: '#78716c', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>{formatVnd(effectiveUnitPrice)} x {item.soLuong}</span>
-                          {discountPercent && (
-                            <span style={{ textDecoration: 'line-through', color: '#a8a29e', fontSize: '0.75rem' }}>
-                              {formatVnd(item.giaBan)}
-                            </span>
-                          )}
+                          <span>{formatVnd(item.giaBan)} x {item.soLuong}</span>
                         </div>
-                        {comboVoucher && (
-                          <div style={{ fontSize: '0.72rem', color: '#ea580c', fontWeight: 600 }}>
-                            🎁 Theo {comboVoucher.comboName}
-                          </div>
-                        )}
                       </div>
                       <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#dc2626' }}>
                         {formatVnd(itemTotal)}
@@ -511,7 +484,7 @@ export default function CheckoutPage() {
                 {discount > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem' }}>
                     <Text type="secondary" style={{ color: '#16a34a' }}>
-                      {appliedVoucher?.startsWith('COMBO_') ? 'Ưu đãi Combo:' : 'Giảm giá voucher:'}
+                      Giảm giá voucher:
                     </Text>
                     <span style={{ fontWeight: 700, color: '#16a34a' }}>
                       -{formatVnd(discount)}

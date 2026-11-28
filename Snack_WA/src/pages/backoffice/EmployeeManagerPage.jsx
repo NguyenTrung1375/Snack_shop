@@ -43,6 +43,7 @@ import {
 } from '../../features/users/hooks';
 import { useAuthStore } from '../../shared/auth/authStore';
 import { ROLES } from '../../shared/constants/roles';
+import { formatVnd } from '../../shared/utils/formatters';
 
 const { Title, Text } = Typography;
 
@@ -52,7 +53,7 @@ export default function EmployeeManagerPage() {
   const currentRole = user?.vaiTro || user?.role;
   const isManager = currentRole === ROLES.QUAN_LY;
 
-  const [params, setParams] = useState({ page: 1, pageSize: 20, keyword: '' });
+  const [params, setParams] = useState({ page: 1, pageSize: 20 });
   const [keywordInput, setKeywordInput] = useState('');
   
   const { data, isLoading, refetch } = useEmployees(params);
@@ -251,7 +252,7 @@ export default function EmployeeManagerPage() {
       width: 150,
       render: (val) => (
         <Text strong style={{ color: '#ea580c', fontSize: '14px' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0)}
+          {formatVnd(val || 0)}
         </Text>
       )
     },
@@ -444,7 +445,7 @@ export default function EmployeeManagerPage() {
               title="Tổng quỹ lương tháng"
               value={stats.totalSalary}
               prefix={<DollarCircleOutlined style={{ color: '#ea580c' }} />}
-              formatter={(val) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
+              formatter={formatVnd}
               valueStyle={{ color: '#ea580c', fontWeight: 800 }}
             />
           </Card>

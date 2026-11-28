@@ -96,16 +96,7 @@ public class GioHangService : IGioHangService
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new ChiTietGioHangDto
-        {
-            MaGioHang = existingItem.MaGioHang,
-            MaSanPham = existingItem.MaSanPham,
-            TenSanPham = sanPham.TenSanPham,
-            HinhAnhDaiDien = sanPham.HinhAnhDaiDien,
-            GiaBan = sanPham.GiaBan,
-            SoLuong = existingItem.SoLuong,
-            ThanhTien = sanPham.GiaBan * existingItem.SoLuong
-        };
+        return MapToDto(existingItem, sanPham);
     }
 
     public async Task<ChiTietGioHangDto> CapNhatGioHangAsync(Guid maKhachHang, Guid maGioHang, CapNhatGioHangRequest request, CancellationToken cancellationToken = default)
@@ -133,17 +124,19 @@ public class GioHangService : IGioHangService
         item.SoLuong = request.SoLuong;
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new ChiTietGioHangDto
-        {
-            MaGioHang = item.MaGioHang,
-            MaSanPham = item.MaSanPham,
-            TenSanPham = item.SanPham?.TenSanPham ?? string.Empty,
-            HinhAnhDaiDien = item.SanPham?.HinhAnhDaiDien,
-            GiaBan = item.SanPham?.GiaBan ?? 0,
-            SoLuong = item.SoLuong,
-            ThanhTien = (item.SanPham?.GiaBan ?? 0) * item.SoLuong
-        };
+        return MapToDto(item, item.SanPham);
     }
+
+    private static ChiTietGioHangDto MapToDto(ChiTietGioHang item, SanPham? sanPham) => new()
+    {
+        MaGioHang = item.MaGioHang,
+        MaSanPham = item.MaSanPham,
+        TenSanPham = sanPham?.TenSanPham ?? string.Empty,
+        HinhAnhDaiDien = sanPham?.HinhAnhDaiDien,
+        GiaBan = sanPham?.GiaBan ?? 0,
+        SoLuong = item.SoLuong,
+        ThanhTien = (sanPham?.GiaBan ?? 0) * item.SoLuong
+    };
 
     public async Task XoaGioHangAsync(Guid maKhachHang, Guid maGioHang, CancellationToken cancellationToken = default)
     {

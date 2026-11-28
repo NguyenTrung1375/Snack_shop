@@ -1,8 +1,5 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.GioHang;
 using SnackShop.Application.Interfaces;
 
@@ -11,7 +8,7 @@ namespace SnackShop.API.Controllers;
 [ApiController]
 [Route("api/gio-hang")]
 [Authorize]
-public class GioHangController : ControllerBase
+public class GioHangController : ApiControllerBase
 {
     private readonly IGioHangService _gioHangService;
     private readonly ICurrentUser _currentUser;
@@ -30,7 +27,7 @@ public class GioHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetGioHang(CancellationToken cancellationToken)
     {
-        var maKhachHang = GetCurrentUserId();
+        var maKhachHang = GetCurrentUserId(_currentUser);
         var result = await _gioHangService.GetGioHangAsync(maKhachHang, cancellationToken);
         return Ok(result);
     }
@@ -45,7 +42,7 @@ public class GioHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ThemGioHang([FromBody] ThemGioHangRequest request, CancellationToken cancellationToken)
     {
-        var maKhachHang = GetCurrentUserId();
+        var maKhachHang = GetCurrentUserId(_currentUser);
         var result = await _gioHangService.ThemGioHangAsync(maKhachHang, request, cancellationToken);
         return Ok(result);
     }
@@ -61,7 +58,7 @@ public class GioHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CapNhatGioHang(Guid maGioHang, [FromBody] CapNhatGioHangRequest request, CancellationToken cancellationToken)
     {
-        var maKhachHang = GetCurrentUserId();
+        var maKhachHang = GetCurrentUserId(_currentUser);
         var result = await _gioHangService.CapNhatGioHangAsync(maKhachHang, maGioHang, request, cancellationToken);
         return Ok(result);
     }
@@ -76,26 +73,8 @@ public class GioHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> XoaGioHang(Guid maGioHang, CancellationToken cancellationToken)
     {
-        var maKhachHang = GetCurrentUserId();
+        var maKhachHang = GetCurrentUserId(_currentUser);
         await _gioHangService.XoaGioHangAsync(maKhachHang, maGioHang, cancellationToken);
         return Ok(new { message = "Xóa sản phẩm khỏi giỏ hàng thành công." });
-    }
-
-    private Guid GetCurrentUserId()
-    {
-        if (_currentUser.Id.HasValue)
-        {
-            return _currentUser.Id.Value;
-        }
-
-        var sub = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-               ?? User.FindFirst("sub")?.Value;
-
-        if (Guid.TryParse(sub, out var userId))
-        {
-            return userId;
-        }
-
-        throw new AppException("Không tìm thấy danh tính người dùng trong token.", StatusCodes.Status401Unauthorized);
     }
 }

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.Interfaces;
-using System.Security.Claims;
 
 namespace SnackShop.API.Controllers;
 
@@ -9,19 +8,13 @@ namespace SnackShop.API.Controllers;
 [Route("api/thong-bao")]
 [Route("thong-bao")]
 [Authorize]
-public class ThongBaoController : ControllerBase
+public class ThongBaoController : ApiControllerBase
 {
     private readonly IThongBaoService _thongBaoService;
 
     public ThongBaoController(IThongBaoService thongBaoService)
     {
         _thongBaoService = thongBaoService;
-    }
-
-    private Guid GetCurrentUserId()
-    {
-        var val = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.Parse(val!);
     }
 
     /// <summary>Lấy thông báo của tôi (phân trang)</summary>

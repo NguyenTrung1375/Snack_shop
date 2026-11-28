@@ -14,18 +14,16 @@ import {
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { colors } from '../constants/theme';
+import { formatVnd } from '../utils/formatters';
 import {
   getOrders,
   getOrderDetail,
   updateOrderStatus,
-  updateOrderPayment,
   generateInvoice,
   cancelOrder,
   getInvoices,
-  getInvoiceDetail,
   getProducts,
-  getProductDetail,
   createProduct,
   updateProduct,
   updateProductStatus,
@@ -43,7 +41,6 @@ import {
   updateSupplier,
   deleteSupplier,
   getImportOrders,
-  getImportOrderDetail,
   createImportOrder,
   getLowStockReport,
   getMonthlyRevenueReport,
@@ -83,7 +80,6 @@ export default function ManagerModuleDetailModal({ visible, moduleKey, onClose, 
   const [dataList, setDataList] = useState([]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
-  const [selectedItemDetail, setSelectedItemDetail] = useState(null);
 
   // Order Detail Pop-up Modal state
   const [orderDetailModalVisible, setOrderDetailModalVisible] = useState(false);
@@ -109,10 +105,6 @@ export default function ManagerModuleDetailModal({ visible, moduleKey, onClose, 
   // Generic Picker Modal state
   const [pickerVisible, setPickerVisible] = useState(false);
   const [pickerConfig, setPickerConfig] = useState({ title: '', options: [], onSelect: () => {} });
-
-  const formatVnd = (num) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
-  };
 
   const currentModule = MODULE_TITLES[moduleKey] || { title: 'Chi Tiết', icon: '⚙️', badge: '' };
 
@@ -142,7 +134,6 @@ export default function ManagerModuleDetailModal({ visible, moduleKey, onClose, 
     if (!moduleKey) return;
     setLoading(true);
     setSearchKeyword('');
-    setSelectedItemDetail(null);
 
     try {
       if (moduleKey === 'don_hang') {
@@ -841,7 +832,6 @@ export default function ManagerModuleDetailModal({ visible, moduleKey, onClose, 
         item.tenKhuyenMai,
         item.tenKm,
         item.maVoucher,
-        item.maCode,
         item.tenNhaCungCap,
         item.maPhieu,
         item.hoTen,
@@ -3650,35 +3640,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#334155',
     fontWeight: '600',
-  },
-  // ORDER CARD TAP HINTS
-  cardDetailHintBadge: {
-    backgroundColor: '#fff7ed',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#fed7aa',
-  },
-  cardDetailHintText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#ea580c',
-  },
-  cardDetailBar: {
-    backgroundColor: '#fffaf5',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-    marginTop: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ffedd5',
-  },
-  cardDetailBarText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#c2410c',
   },
   // ORDER DETAIL MODAL POP-UP STYLES
   orderModalOverlay: {

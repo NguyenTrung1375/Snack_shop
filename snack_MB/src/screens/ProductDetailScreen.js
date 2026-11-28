@@ -17,6 +17,7 @@ import { getProduct, getProducts, getProductReviews } from '../api/products';
 import { addToCart } from '../api/cart';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
+import { formatVnd } from '../utils/formatters';
 
 export default function ProductDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
@@ -32,9 +33,6 @@ export default function ProductDetailScreen({ navigation, route }) {
 
   const { token } = useAuthStore();
   const { cartCount, fetchCart, incrementCount } = useCartStore();
-
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 
   useEffect(() => {
     let isMounted = true;
@@ -158,6 +156,30 @@ export default function ProductDetailScreen({ navigation, route }) {
       Alert.alert('Lỗi', msg);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleQuickAddUpsell = async (item) => {
+    if (!token) {
+      Alert.alert(
+        'Yêu cầu đăng nhập',
+        'Vui lòng đăng nhập tài khoản để thêm món vào giỏ hàng và đặt món ăn vặt.',
+        [
+          { text: 'Để sau', style: 'cancel' },
+          { text: 'Đăng nhập ngay', onPress: () => navigation.navigate('Login') },
+        ]
+      );
+      return;
+    }
+
+    try {
+      await addToCart({ maSanPham: item.maSanPham, soLuong: 1 });
+      incrementCount(1);
+      fetchCart();
+      Alert.alert('Thành công', `Đã thêm món ăn kèm "${item.tenSanPham}" vào giỏ hàng!`);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Không thể thêm món vào giỏ hàng lúc này.';
+      Alert.alert('Thông báo', msg);
     }
   };
 
@@ -434,11 +456,11 @@ export default function ProductDetailScreen({ navigation, route }) {
           </View>
         </View>
 
-        {/* 5. THƯỜNG MUA CÙNG (Combo ngon) */}
+        {/* 5. THƯỜNG MUA CÙNG (Món ăn kèm) */}
         {upsellItems.length > 0 && (
           <View style={styles.upsellSection}>
             <Text style={styles.upsellTitle}>
-              🍗 Thường mua cùng <Text style={styles.upsellSub}>(Combo ngon)</Text>
+              🍗 Thường mua cùng <Text style={styles.upsellSub}>(Món ăn kèm)</Text>
             </Text>
             {upsellItems.map((item) => (
               <View key={item.maSanPham} style={styles.upsellCard}>
@@ -459,12 +481,7 @@ export default function ProductDetailScreen({ navigation, route }) {
                 </View>
                 <TouchableOpacity
                   style={styles.upsellAddBtn}
-                  onPress={() => {
-                    addToCart({ maSanPham: item.maSanPham, soLuong: 1 });
-                    incrementCount(1);
-                    fetchCart();
-                    Alert.alert('Thành công', `Đã thêm combo "${item.tenSanPham}"!`);
-                  }}
+                  onPress={() => handleQuickAddUpsell(item)}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.upsellAddText}>+ Thêm</Text>
@@ -474,7 +491,7 @@ export default function ProductDetailScreen({ navigation, route }) {
           </View>
         )}
 
-        {/* 7. CUSTOMER REVIEWS SECTION */}
+        {/* 6. CUSTOMER REVIEWS SECTION */}
         <View style={styles.reviewsSection}>
           <View style={styles.reviewsHeaderRow}>
             <Text style={styles.reviewsSectionTitle}>⭐ Đánh giá từ khách hàng</Text>
@@ -575,7 +592,7 @@ export default function ProductDetailScreen({ navigation, route }) {
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* 8. STICKY BOTTOM ACTION BAR */}
+      {/* 7. STICKY BOTTOM ACTION BAR */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <TouchableOpacity
           style={styles.consultBtn}
@@ -759,20 +776,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
-  photoCounterBadge: {
-    position: 'absolute',
-    bottom: 12,
-    right: 14,
-    backgroundColor: 'rgba(33, 26, 21, 0.65)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: borderRadius.full,
-  },
-  photoCounterText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   infoCard: {
     backgroundColor: colors.surfaceContainerLowest,
     padding: spacing.lg,
@@ -806,17 +809,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primary,
     letterSpacing: 0.5,
-  },
-  originPill: {
-    backgroundColor: colors.surfaceContainerHigh,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-  },
-  originText: {
-    fontSize: 11,
-    color: colors.onSurfaceVariant,
-    fontWeight: '600',
   },
   productHeading: {
     fontSize: 18,
@@ -852,18 +844,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: colors.primaryDeep,
-  },
-  flashSaleTag: {
-    backgroundColor: colors.surfaceContainerLow,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: borderRadius.sm,
-    marginLeft: 'auto',
-  },
-  flashSaleTagText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
   },
   socialProofRow: {
     flexDirection: 'row',
@@ -924,11 +904,6 @@ const styles = StyleSheet.create({
   },
   optionBlock: {
     gap: 8,
-  },
-  optionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   optionBlockTitle: {
     fontSize: 13,
@@ -1053,26 +1028,6 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     marginTop: 1,
   },
-  tipCard: {
-    backgroundColor: colors.surfaceContainerLow,
-    marginHorizontal: spacing.lg,
-    marginTop: 12,
-    padding: 14,
-    borderRadius: borderRadius.lg,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
-  },
-  tipTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primaryDeep,
-    marginBottom: 4,
-  },
-  tipText: {
-    fontSize: 11,
-    color: colors.onSurfaceVariant,
-    lineHeight: 16,
-  },
   upsellSection: {
     backgroundColor: colors.surfaceContainerLowest,
     marginTop: 12,
@@ -1124,88 +1079,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
-  },
-  reviewsSection: {
-    backgroundColor: colors.surfaceContainerLowest,
-    marginTop: 12,
-    padding: spacing.lg,
-    borderRadius: borderRadius.xl,
-  },
-  reviewHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  reviewSectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.onSurface,
-  },
-  seeAllReviews: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  reviewScoreCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceContainerLow,
-    padding: 12,
-    borderRadius: borderRadius.lg,
-    gap: 16,
-  },
-  scoreLeft: {
-    alignItems: 'center',
-    borderRightWidth: 1,
-    borderRightColor: colors.borderLight,
-    paddingRight: 14,
-  },
-  bigScore: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: colors.onSurface,
-  },
-  bigStars: {
-    fontSize: 11,
-    color: colors.accentGold,
-    marginVertical: 2,
-  },
-  satisfactionText: {
-    fontSize: 10,
-    color: colors.textMuted,
-  },
-  scoreRightBars: {
-    flex: 1,
-    gap: 6,
-  },
-  scoreBarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  barLabel: {
-    fontSize: 10,
-    color: colors.onSurfaceVariant,
-    width: 60,
-  },
-  barTrack: {
-    flex: 1,
-    height: 6,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-  },
-  barNum: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.onSurface,
-    width: 20,
-    textAlign: 'right',
   },
   bottomBar: {
     position: 'absolute',

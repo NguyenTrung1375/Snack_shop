@@ -32,24 +32,9 @@ import {
   useDeleteProduct, 
   useCategories 
 } from '../../features/catalog/hooks';
+import { formatVnd, flattenCategories } from '../../shared/utils/formatters';
 
 const { Option } = Select;
-
-// Flatten category tree for select dropdown
-const flattenCategories = (list = [], depth = 0) => {
-  let result = [];
-  for (const item of list) {
-    result.push({
-      id: item.maLoaiSanPham || item.maLoai || item.id,
-      name: `${'— '.repeat(depth)}${item.tenLoaiSanPham || item.tenLoai}`,
-      rawName: item.tenLoaiSanPham || item.tenLoai,
-    });
-    if (item.loaiCons && item.loaiCons.length > 0) {
-      result = result.concat(flattenCategories(item.loaiCons, depth + 1));
-    }
-  }
-  return result;
-};
 
 export default function ProductManagerPage() {
   const [params, setParams] = useState({ page: 1, pageSize: 50, keyword: '', chiHienThiSanPhamGoc: false });
@@ -251,7 +236,7 @@ export default function ProductManagerPage() {
       width: 140,
       render: (val) => (
         <span style={{ fontWeight: 800, color: '#dc2626', fontSize: '0.95rem' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
+          {formatVnd(val)}
         </span>
       )
     },

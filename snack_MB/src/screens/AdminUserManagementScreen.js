@@ -18,7 +18,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { colors } from '../constants/theme';
 import {
   getUsers,
   updateUserStatus,

@@ -2,25 +2,9 @@ import React, { useState, useMemo } from 'react';
 import { Typography, Card, Table, Button, Space, Modal, Form, Input, Select, message, Popconfirm, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, TagOutlined, PlusCircleOutlined } from '@ant-design/icons';
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from '../../features/catalog/hooks';
+import { flattenCategories } from '../../shared/utils/formatters';
 
 const { Option } = Select;
-
-// Helper to flatten hierarchical category tree for Select dropdown
-const flattenCategories = (list = [], depth = 0) => {
-  let result = [];
-  for (const item of list) {
-    result.push({
-      id: item.maLoaiSanPham || item.maLoai || item.id,
-      name: `${'— '.repeat(depth)}${item.tenLoaiSanPham || item.tenLoai}`,
-      rawName: item.tenLoaiSanPham || item.tenLoai,
-      depth,
-    });
-    if (item.loaiCons && item.loaiCons.length > 0) {
-      result = result.concat(flattenCategories(item.loaiCons, depth + 1));
-    }
-  }
-  return result;
-};
 
 export default function CategoryManagerPage() {
   const { data: categories, isLoading } = useCategories();

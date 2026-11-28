@@ -3,7 +3,6 @@ import { View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import HomeScreen from '../screens/HomeScreen';
 import ProductsScreen from '../screens/ProductsScreen';
-import CombosScreen from '../screens/CombosScreen';
 import CartScreen from '../screens/CartScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { colors } from '../constants/theme';
@@ -48,7 +47,7 @@ export default function BottomTabNavigator() {
         component={HomeScreen}
         options={{
           tabBarLabel: 'Trang chủ',
-          tabBarIcon: ({ color, focused }) => (
+          tabBarIcon: ({ focused }) => (
             <Text style={{ fontSize: focused ? 22 : 18 }}>🏠</Text>
           ),
         }}
@@ -59,19 +58,8 @@ export default function BottomTabNavigator() {
         component={ProductsScreen}
         options={{
           tabBarLabel: 'Sản phẩm',
-          tabBarIcon: ({ color, focused }) => (
+          tabBarIcon: ({ focused }) => (
             <Text style={{ fontSize: focused ? 22 : 18 }}>🍱</Text>
-          ),
-        }}
-      />
-
-      <Tab.Screen
-        name="CombosTab"
-        component={CombosScreen}
-        options={{
-          tabBarLabel: 'Combo',
-          tabBarIcon: ({ color, focused }) => (
-            <Text style={{ fontSize: focused ? 22 : 18 }}>🎁</Text>
           ),
         }}
       />
@@ -81,7 +69,7 @@ export default function BottomTabNavigator() {
         component={CartScreen}
         options={{
           tabBarLabel: 'Giỏ hàng',
-          tabBarIcon: ({ color, focused }) => (
+          tabBarIcon: ({ focused }) => (
             <View style={{ position: 'relative' }}>
               <Text style={{ fontSize: focused ? 22 : 18 }}>🛍️</Text>
               {cartCount > 0 && (
@@ -101,7 +89,7 @@ export default function BottomTabNavigator() {
         component={ProfileScreen}
         options={{
           tabBarLabel: 'Tài khoản',
-          tabBarIcon: ({ color, focused }) => (
+          tabBarIcon: ({ focused }) => (
             <Text style={{ fontSize: focused ? 22 : 18 }}>👤</Text>
           ),
         }}

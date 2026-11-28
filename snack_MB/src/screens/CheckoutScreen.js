@@ -14,14 +14,13 @@ import { colors, spacing, borderRadius } from '../constants/theme';
 import { getCart } from '../api/cart';
 import { calculateTempOrder, createOrder } from '../api/orders';
 import { useAuthStore } from '../store/authStore';
-import { useCartStore } from '../store/cartStore';
+import { formatVnd } from '../utils/formatters';
 
 const BASE_SHIPPING_FEE = 20000;
 const FREESHIP_THRESHOLD = 200000;
 
 export default function CheckoutScreen({ route, navigation }) {
   const { user } = useAuthStore();
-  const { appliedComboVouchers, getPrimaryComboVoucherCode, clearComboVouchers } = useCartStore();
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -39,9 +38,6 @@ export default function CheckoutScreen({ route, navigation }) {
   const [calcResult, setCalcResult] = useState(null);
   const [calcLoading, setCalcLoading] = useState(false);
 
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
-
   useEffect(() => {
     const fetchCartItems = async () => {
       try {
@@ -51,7 +47,7 @@ export default function CheckoutScreen({ route, navigation }) {
         setCartItems(items);
 
         if (items.length > 0) {
-          const initialVoucher = route?.params?.voucherCode || (typeof getPrimaryComboVoucherCode === 'function' ? getPrimaryComboVoucherCode() : null);
+          const initialVoucher = route?.params?.voucherCode || null;
           runCalculation(items, initialVoucher, true);
         }
       } catch (err) {
@@ -88,7 +84,7 @@ export default function CheckoutScreen({ route, navigation }) {
       setCalcResult(res);
       if (voucherToApply) {
         setAppliedVoucher(voucherToApply);
-        if (!isAuto && !voucherToApply.startsWith('COMBO_')) {
+        if (!isAuto) {
           Alert.alert('Thành công', `Đã áp dụng mã voucher "${voucherToApply}"!`);
         }
       }
@@ -157,9 +153,6 @@ export default function CheckoutScreen({ route, navigation }) {
       };
 
       const result = await createOrder(payload);
-      if (typeof clearComboVouchers === 'function') {
-        clearComboVouchers();
-      }
       Alert.alert(
         'Đặt hàng thành công! 🎉',
         `Đơn hàng #${result.maCode || ''} của bạn đã được tiếp nhận và chuyển đến bếp.`,
@@ -258,14 +251,6 @@ export default function CheckoutScreen({ route, navigation }) {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>📦 Món ăn trong đơn ({cartItems.length})</Text>
           {cartItems.map((item) => {
-            const matchedCombo = (appliedComboVouchers || []).find((c) =>
-              (c.itemIds || []).includes(item.maSanPham)
-            );
-            const hasDiscount = matchedCombo && matchedCombo.originalPrice > 0 && matchedCombo.comboPrice > 0;
-            const discountRatio = hasDiscount ? matchedCombo.comboPrice / matchedCombo.originalPrice : 1;
-            const itemUnitDiscounted = Math.round(item.giaBan * discountRatio);
-            const itemTotalDiscounted = itemUnitDiscounted * item.soLuong;
-
             return (
               <View key={item.maGioHang} style={styles.itemRow}>
                 <Image
@@ -278,38 +263,14 @@ export default function CheckoutScreen({ route, navigation }) {
                   <Text style={styles.itemTitle} numberOfLines={1}>
                     {item.tenSanPham}
                   </Text>
-                  {hasDiscount ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>
-                        {formatVnd(itemUnitDiscounted)}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: colors.textMuted, textDecorationLine: 'line-through' }}>
-                        {formatVnd(item.giaBan)}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                        x {item.soLuong}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.itemSub}>
-                      {formatVnd(item.giaBan)} x {item.soLuong}
-                    </Text>
-                  )}
-                  {hasDiscount && (
-                    <Text style={{ fontSize: 11, color: '#16a34a', fontWeight: '600', marginTop: 1 }}>
-                      🎁 {matchedCombo.comboName}
-                    </Text>
-                  )}
+                  <Text style={styles.itemSub}>
+                    {formatVnd(item.giaBan)} x {item.soLuong}
+                  </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={styles.itemTotal}>
-                    {formatVnd(hasDiscount ? itemTotalDiscounted : (item.thanhTien || item.giaBan * item.soLuong))}
+                    {formatVnd(item.thanhTien || item.giaBan * item.soLuong)}
                   </Text>
-                  {hasDiscount && (
-                    <Text style={{ fontSize: 11, color: colors.textMuted, textDecorationLine: 'line-through' }}>
-                      {formatVnd(item.giaBan * item.soLuong)}
-                    </Text>
-                  )}
                 </View>
               </View>
             );
@@ -445,7 +406,7 @@ export default function CheckoutScreen({ route, navigation }) {
           {discount > 0 && (
             <View style={styles.calcRow}>
               <Text style={[styles.calcLabel, { color: '#16a34a', fontWeight: '700' }]}>
-                {appliedVoucher?.startsWith('COMBO_') ? 'Ưu đãi Combo ăn vặt:' : 'Giảm giá voucher:'}
+                Giảm giá voucher:
               </Text>
               <Text style={[styles.calcValue, { color: '#16a34a', fontWeight: '800' }]}>
                 -{formatVnd(discount)}

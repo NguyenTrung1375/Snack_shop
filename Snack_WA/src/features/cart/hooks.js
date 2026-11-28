@@ -9,8 +9,6 @@ export const useCartQuery = (options = {}) => {
   });
 };
 
-export const useCart = useCartQuery;
-
 export const useAddToCart = () => {
   const qc = useQueryClient();
   return useMutation({

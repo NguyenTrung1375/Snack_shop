@@ -22,18 +22,14 @@ import {
   ShoppingOutlined, 
   ClockCircleOutlined, 
   CheckCircleOutlined, 
-  SyncOutlined, 
   CloseCircleOutlined, 
   CarOutlined, 
   ExclamationCircleOutlined,
-  EyeOutlined,
   EnvironmentOutlined,
-  PhoneOutlined,
   UserOutlined
 } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMyOrdersQuery, useCancelOrder } from '../../features/orders/hooks';
-import { orderStatuses, paymentStatuses } from '../../shared/constants/orderStatus';
 import { formatVnd, formatDate } from '../../shared/utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
@@ -65,7 +61,7 @@ export default function OrderHistoryPage() {
     trangThai: currentTab === 'all' ? undefined : currentTab,
   };
 
-  const { data, isLoading, isError, refetch } = useMyOrdersQuery(params);
+  const { data, isLoading } = useMyOrdersQuery(params);
   const { mutateAsync: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
   const orders = data?.items || [];

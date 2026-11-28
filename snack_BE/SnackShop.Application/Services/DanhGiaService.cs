@@ -22,6 +22,40 @@ public class DanhGiaService : IDanhGiaService
         _mapper = mapper;
     }
 
+    public async Task<List<DanhGiaSanPhamDto>> GetDanhGiaNoiBatAsync(
+        int limit = 12,
+        string? sapXep = "moi_nhat",
+        CancellationToken cancellationToken = default)
+    {
+        var size = limit > 0 && limit <= 50 ? limit : 12;
+        var isMoiNhat = sapXep == "moi_nhat";
+
+        var items = await _db.DanhGiaSanPhams
+            .AsNoTracking()
+            .Where(d => !string.IsNullOrEmpty(d.BinhLuan))
+            .OrderByDescending(d => d.NgayTao)
+            .Take(isMoiNhat ? size : size * 3)
+            .Select(d => new DanhGiaSanPhamDto
+            {
+                MaDanhGia = d.MaDanhGia,
+                MaSanPham = d.MaSanPham,
+                TenSanPham = d.SanPham.TenSanPham,
+                HinhAnhSanPham = d.SanPham.HinhAnhDaiDien,
+                MaKhachHang = d.MaKhachHang,
+                TenKhachHang = d.KhachHang.NguoiDung != null
+                    ? $"{d.KhachHang.NguoiDung.HoLot} {d.KhachHang.NguoiDung.Ten}".Trim()
+                    : "Khách hàng",
+                SoSao = d.SoSao,
+                BinhLuan = d.BinhLuan,
+                NgayTao = d.NgayTao
+            })
+            .ToListAsync(cancellationToken);
+
+        return isMoiNhat
+            ? items
+            : items.OrderBy(_ => Random.Shared.Next()).Take(size).ToList();
+    }
+
     public async Task<DanhGiaSanPhamDto> TaoDanhGiaAsync(Guid khachHangId, TaoDanhGiaRequest req, CancellationToken cancellationToken = default)
     {
         if (req.SoSao < 1 || req.SoSao > 5)

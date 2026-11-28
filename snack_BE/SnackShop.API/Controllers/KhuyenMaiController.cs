@@ -1,6 +1,4 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.KhuyenMai;
@@ -10,7 +8,7 @@ namespace SnackShop.API.Controllers;
 
 [ApiController]
 [Route("api/khuyen-mai")]
-public class KhuyenMaiController : ControllerBase
+public class KhuyenMaiController : ApiControllerBase
 {
     private readonly IKhuyenMaiService _khuyenMaiService;
     private readonly ICurrentUser _currentUser;
@@ -33,7 +31,7 @@ public class KhuyenMaiController : ControllerBase
     }
 
     /// <summary>
-    /// Kiểm tra voucher theo mã code và giá trị đơn hàng (chỉ khách hàng / admin)
+    /// Kiểm tra voucher theo mã code và giá trị đơn hàng (người dùng đã đăng nhập)
     /// </summary>
     [HttpPost("kiem-tra-voucher")]
     [Authorize]
@@ -43,13 +41,13 @@ public class KhuyenMaiController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> KiemTraVoucher([FromBody] KiemTraVoucherRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _khuyenMaiService.KiemTraVoucherAsync(userId, request.MaCode, request.TongTienHang, cancellationToken);
         return Ok(result);
     }
 
     /// <summary>
-    /// Lấy danh sách tất cả chương trình khuyến mãi có lọc và phân trang (chỉ admin)
+    /// Lấy danh sách tất cả chương trình khuyến mãi có lọc và phân trang (admin, quản lý)
     /// </summary>
     [HttpGet]
     [Authorize(Roles = "admin,quan_ly")]
@@ -63,7 +61,7 @@ public class KhuyenMaiController : ControllerBase
     }
 
     /// <summary>
-    /// Lấy chi tiết một chương trình khuyến mãi theo ID (chỉ admin)
+    /// Lấy chi tiết một chương trình khuyến mãi theo ID (admin, quản lý)
     /// </summary>
     [HttpGet("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -78,7 +76,7 @@ public class KhuyenMaiController : ControllerBase
     }
 
     /// <summary>
-    /// Tạo mới chương trình khuyến mãi kèm bảng con theo loại (chỉ admin)
+    /// Tạo mới chương trình khuyến mãi kèm bảng con theo loại (admin, quản lý)
     /// </summary>
     [HttpPost]
     [Authorize(Roles = "admin,quan_ly")]
@@ -93,7 +91,7 @@ public class KhuyenMaiController : ControllerBase
     }
 
     /// <summary>
-    /// Cập nhật thông tin chương trình khuyến mãi (chỉ admin)
+    /// Cập nhật thông tin chương trình khuyến mãi (admin, quản lý)
     /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -109,7 +107,7 @@ public class KhuyenMaiController : ControllerBase
     }
 
     /// <summary>
-    /// Xóa chương trình khuyến mãi (chỉ admin)
+    /// Xóa chương trình khuyến mãi (admin, quản lý)
     /// </summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -121,23 +119,5 @@ public class KhuyenMaiController : ControllerBase
     {
         await _khuyenMaiService.DeleteAsync(id, cancellationToken);
         return Ok(new { message = "Xóa chương trình khuyến mãi thành công." });
-    }
-
-    private Guid GetCurrentUserId()
-    {
-        if (_currentUser.Id.HasValue)
-        {
-            return _currentUser.Id.Value;
-        }
-
-        var sub = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-               ?? User.FindFirst("sub")?.Value;
-
-        if (Guid.TryParse(sub, out var userId))
-        {
-            return userId;
-        }
-
-        throw new AppException("Không tìm thấy danh tính người dùng trong token.", StatusCodes.Status401Unauthorized);
     }
 }

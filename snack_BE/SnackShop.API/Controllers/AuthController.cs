@@ -1,8 +1,5 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.Auth;
 using SnackShop.Application.Interfaces;
 
@@ -10,7 +7,7 @@ namespace SnackShop.API.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController : ControllerBase
+public class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
     private readonly ICurrentUser _currentUser;
@@ -57,7 +54,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetProfile(CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _authService.GetProfileAsync(userId, cancellationToken);
         return Ok(result);
     }
@@ -71,7 +68,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> RefreshSession(CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _authService.RefreshSessionAsync(userId, cancellationToken);
         return Ok(result);
     }
@@ -87,7 +84,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _authService.UpdateProfileAsync(userId, request, cancellationToken);
         return Ok(result);
     }
@@ -103,7 +100,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         await _authService.ChangePasswordAsync(userId, request, cancellationToken);
         return Ok(new { message = "Đổi mật khẩu thành công." });
     }
@@ -122,24 +119,5 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.TaoTaiKhoanAsync(request, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result);
-    }
-
-
-    private Guid GetCurrentUserId()
-    {
-        if (_currentUser.Id.HasValue)
-        {
-            return _currentUser.Id.Value;
-        }
-
-        var sub = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-               ?? User.FindFirst("sub")?.Value;
-
-        if (Guid.TryParse(sub, out var userId))
-        {
-            return userId;
-        }
-
-        throw new AppException("Không tìm thấy danh tính người dùng trong token.", StatusCodes.Status401Unauthorized);
     }
 }

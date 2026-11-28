@@ -32,6 +32,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { useImportOrders, useCreateImportOrder, useSuppliers } from '../../features/inventory/hooks';
 import { useProducts } from '../../features/catalog/hooks';
+import { formatVnd } from '../../shared/utils/formatters';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -262,7 +263,7 @@ export default function ImportOrderManagerPage() {
       key: 'tongTien',
       render: (val) => (
         <Text strong style={{ color: '#ef4444', fontSize: '15px' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0)}
+          {formatVnd(val || 0)}
         </Text>
       ),
     },
@@ -330,7 +331,7 @@ export default function ImportOrderManagerPage() {
       dataIndex: 'giaNhap',
       key: 'giaNhap',
       align: 'right',
-      render: (val) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val),
+      render: (val) => formatVnd(val),
     },
     {
       title: 'Thành tiền',
@@ -339,7 +340,7 @@ export default function ImportOrderManagerPage() {
       align: 'right',
       render: (val) => (
         <Text strong style={{ color: '#ef4444' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
+          {formatVnd(val)}
         </Text>
       ),
     },
@@ -410,7 +411,7 @@ export default function ImportOrderManagerPage() {
               title="Tổng giá trị nhập (trang này)"
               value={ordersList.reduce((acc, cur) => acc + (Number(cur.tongTien) || 0), 0)}
               prefix={<DollarCircleOutlined style={{ color: '#10b981' }} />}
-              formatter={(val) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
+              formatter={formatVnd}
             />
           </Card>
         </Col>
@@ -626,7 +627,7 @@ export default function ImportOrderManagerPage() {
                         <Col xs={18} md={4} style={{ textAlign: 'right' }}>
                           <span style={{ fontSize: '12px', color: '#888', display: 'block' }}>Thành tiền</span>
                           <Text strong style={{ color: '#ea580c' }}>
-                            {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(rowSubtotal)}
+                            {formatVnd(rowSubtotal)}
                           </Text>
                         </Col>
 
@@ -678,7 +679,7 @@ export default function ImportOrderManagerPage() {
               <Col style={{ textAlign: 'right' }}>
                 <span style={{ fontSize: '13px', color: '#7c2d12', display: 'block' }}>Tổng tiền thanh toán dự kiến</span>
                 <Text style={{ fontSize: '22px', fontWeight: 800, color: '#dc2626' }}>
-                  {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(summaryCalculation.grandTotal)}
+                  {formatVnd(summaryCalculation.grandTotal)}
                 </Text>
               </Col>
             </Row>
@@ -744,7 +745,7 @@ export default function ImportOrderManagerPage() {
             <div style={{ marginTop: 16, textAlign: 'right' }}>
               <Text style={{ fontSize: '15px' }}>Tổng chi phí đơn nhập: </Text>
               <Text strong style={{ fontSize: '20px', color: '#ef4444' }}>
-                {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.tongTien || 0)}
+                {formatVnd(selectedOrder.tongTien || 0)}
               </Text>
             </div>
           </div>

@@ -14,6 +14,7 @@ import { colors, spacing, borderRadius } from '../constants/theme';
 import { login, register } from '../api/auth';
 import { CURRENT_LAN_IP, API_PORT } from '../api/client';
 import { useAuthStore } from '../store/authStore';
+import { getRoleFlags } from '../utils/roles';
 
 export default function LoginScreen({ navigation }) {
   const [isRegister, setIsRegister] = useState(false);
@@ -65,10 +66,7 @@ export default function LoginScreen({ navigation }) {
         });
 
         await setAuth(res.token, res);
-        const rawRole = res.vaiTro || res.vai_tro || res.role || res.VaiTro || res.Role || '';
-        const role = rawRole.toString().toLowerCase().trim().replace(/[\s-]/g, '_');
-        const isAdmin = role === 'admin' || role === 'administrator';
-        const isManager = role === 'quan_ly' || role === 'quanly' || role === 'manager';
+        const { isAdmin, isManager } = getRoleFlags(res);
 
         if (isAdmin) {
           Alert.alert(

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Form, Input, Typography, message, Space } from 'antd';
-import { UserOutlined, MailOutlined, LockOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { MailOutlined, LockOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { register } from '../../features/auth/api';
 import { useAuthStore } from '../../shared/auth/authStore';

@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.DTOs.KhoHang;
 using SnackShop.Application.Interfaces;
-using System.Security.Claims;
 
 namespace SnackShop.API.Controllers;
 
@@ -10,7 +9,7 @@ namespace SnackShop.API.Controllers;
 [Route("api")]
 [Route("")]
 [Authorize(Roles = "admin,quan_ly")]
-public class KhoHangController : ControllerBase
+public class KhoHangController : ApiControllerBase
 {
     private readonly IKhoHangService _khoHangService;
 
@@ -42,7 +41,6 @@ public class KhoHangController : ControllerBase
     }
 
     [HttpPost("nha-cung-cap")]
-    [Authorize(Roles = "admin,quan_ly")]
     [ProducesResponseType(typeof(NhaCungCapDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateNhaCungCap([FromBody] CreateNhaCungCapRequest req, CancellationToken cancellationToken)
@@ -52,7 +50,6 @@ public class KhoHangController : ControllerBase
     }
 
     [HttpPut("nha-cung-cap/{id:guid}")]
-    [Authorize(Roles = "admin,quan_ly")]
     [ProducesResponseType(typeof(NhaCungCapDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateNhaCungCap(Guid id, [FromBody] UpdateNhaCungCapRequest req, CancellationToken cancellationToken)
@@ -62,7 +59,6 @@ public class KhoHangController : ControllerBase
     }
 
     [HttpDelete("nha-cung-cap/{id:guid}")]
-    [Authorize(Roles = "admin,quan_ly")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -99,7 +95,7 @@ public class KhoHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> TaoDonNhapHang([FromBody] TaoDonNhapHangRequest req, CancellationToken cancellationToken)
     {
-        var nhanVienId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var nhanVienId = GetCurrentUserId();
         var result = await _khoHangService.TaoDonNhapHangAsync(nhanVienId, req, cancellationToken);
         return CreatedAtAction(nameof(GetDonNhapHangById), new { id = result.MaDonNhap }, result);
     }

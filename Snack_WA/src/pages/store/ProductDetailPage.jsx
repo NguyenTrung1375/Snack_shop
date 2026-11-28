@@ -8,7 +8,6 @@ import {
   Button, 
   InputNumber, 
   Space, 
-  Divider, 
   Breadcrumb, 
   Image, 
   message, 
@@ -24,10 +23,7 @@ import {
   SafetyCertificateOutlined, 
   SyncOutlined, 
   ArrowLeftOutlined,
-  CheckCircleFilled,
-  HeartOutlined,
-  ShareAltOutlined,
-  ShoppingOutlined
+  CheckCircleFilled
 } from '@ant-design/icons';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useProduct, useProductReviews } from '../../features/catalog/hooks';
@@ -40,7 +36,7 @@ const { Title, Text, Paragraph } = Typography;
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { token, user } = useAuthStore();
+  const { token } = useAuthStore();
   const [quantity, setQuantity] = useState(1);
 
   // Cuộn ngay lên đầu trang khi mở chi tiết món ăn
@@ -48,8 +44,8 @@ export default function ProductDetailPage() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [id]);
 
-  const { data: product, isLoading, isError, refetch } = useProduct(id);
-  const { data: reviews = [], isLoading: isLoadingReviews } = useProductReviews(id);
+  const { data: product, isLoading, isError } = useProduct(id);
+  const { data: reviews = [] } = useProductReviews(id);
   const { mutateAsync: addToCart, isPending: isAdding } = useAddToCart();
   const [selectedVariant, setSelectedVariant] = useState(null);
 

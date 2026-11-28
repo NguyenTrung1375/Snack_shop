@@ -6,9 +6,19 @@ export const useRevenueReport = (params) => useQuery({
   queryFn: () => api.getRevenueReport(params) 
 });
 
+export const useThuChiTheoThang = (params) => useQuery({
+  queryKey: ['report-thu-chi-thang', params],
+  queryFn: () => api.getThuChiTheoThang(params)
+});
+
 export const useTopProductsReport = (params) => useQuery({ 
   queryKey: ['report-top-products', params], 
   queryFn: () => api.getTopProductsReport(params) 
+});
+
+export const useTopKhachHangReport = (params) => useQuery({
+  queryKey: ['report-top-khach-hang', params],
+  queryFn: () => api.getTopKhachHangReport(params)
 });
 
 // a) Báo cáo theo khoảng ngày
@@ -23,10 +33,15 @@ export const useQuarterProfitReport = (params) => useQuery({
   queryFn: () => api.getQuarterProfitReport(params)
 });
 
-// c) Báo cáo theo Nhân viên & Năm / Khách hàng & Năm
+// c) Báo cáo theo Nhân viên & Năm / Quý & Năm / Khách hàng & Năm
 export const useEmployeeReport = (params) => useQuery({
   queryKey: ['report-employee-yearly', params],
   queryFn: () => api.getEmployeeReport(params)
+});
+
+export const useEmployeeQuarterReport = (params) => useQuery({
+  queryKey: ['report-employee-quarter', params],
+  queryFn: () => api.getEmployeeQuarterReport(params)
 });
 
 export const useCustomerReport = (params) => useQuery({

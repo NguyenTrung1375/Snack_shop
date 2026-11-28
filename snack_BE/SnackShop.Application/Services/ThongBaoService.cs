@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.ThongBao;
 using SnackShop.Application.Interfaces;
+using SnackShop.Domain.Entities;
 
 namespace SnackShop.Application.Services;
 
@@ -75,16 +76,7 @@ public class ThongBaoService : IThongBaoService
 
     public async Task DanhDauDaDocAsync(Guid maThongBao, Guid nguoiDungId, CancellationToken cancellationToken = default)
     {
-        var thongBao = await _db.ThongBaos.FirstOrDefaultAsync(t => t.MaThongBao == maThongBao, cancellationToken);
-        if (thongBao == null)
-        {
-            throw new AppException("Không tìm thấy thông báo.", StatusCodes.Status404NotFound);
-        }
-
-        if (thongBao.MaNguoiDung != nguoiDungId)
-        {
-            throw new AppException("Bạn không có quyền thao tác trên thông báo này.", StatusCodes.Status403Forbidden);
-        }
+        var thongBao = await GetOwnedNotificationAsync(maThongBao, nguoiDungId, cancellationToken);
 
         thongBao.DaDoc = true;
         await _db.SaveChangesAsync(cancellationToken);
@@ -108,6 +100,14 @@ public class ThongBaoService : IThongBaoService
 
     public async Task XoaThongBaoAsync(Guid maThongBao, Guid nguoiDungId, CancellationToken cancellationToken = default)
     {
+        var thongBao = await GetOwnedNotificationAsync(maThongBao, nguoiDungId, cancellationToken);
+
+        _db.ThongBaos.Remove(thongBao);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<ThongBao> GetOwnedNotificationAsync(Guid maThongBao, Guid nguoiDungId, CancellationToken cancellationToken)
+    {
         var thongBao = await _db.ThongBaos.FirstOrDefaultAsync(t => t.MaThongBao == maThongBao, cancellationToken);
         if (thongBao == null)
         {
@@ -119,7 +119,6 @@ public class ThongBaoService : IThongBaoService
             throw new AppException("Bạn không có quyền thao tác trên thông báo này.", StatusCodes.Status403Forbidden);
         }
 
-        _db.ThongBaos.Remove(thongBao);
-        await _db.SaveChangesAsync(cancellationToken);
+        return thongBao;
     }
 }

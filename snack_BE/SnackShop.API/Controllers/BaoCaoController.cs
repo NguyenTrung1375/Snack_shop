@@ -28,15 +28,43 @@ public class BaoCaoController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>Sản phẩm bán chạy nhất (phân trang)</summary>
+    /// <summary>Thống kê Thu - Chi - Lợi nhuận và Tổng đơn theo tháng/khoảng ngày</summary>
+    [HttpGet("thu-chi-theo-thang")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetThuChiTheoThang(
+        [FromQuery] int? nam = null,
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _baoCaoService.GetThuChiTheoThangAsync(nam, tuNgay, denNgay, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Sản phẩm bán chạy nhất (phân trang & lọc theo ngày)</summary>
     [HttpGet("san-pham-ban-chay")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSanPhamBanChay(
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        var result = await _baoCaoService.GetSanPhamBanChayAsync(page, pageSize, cancellationToken);
+        var result = await _baoCaoService.GetSanPhamBanChayAsync(tuNgay, denNgay, page, pageSize, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Top khách hàng chi tiêu nhiều nhất theo khoảng thời gian</summary>
+    [HttpGet("top-khach-hang")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTopKhachHang(
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        [FromQuery] int top = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _baoCaoService.GetTopKhachHangAsync(tuNgay, denNgay, top, cancellationToken);
         return Ok(result);
     }
 
@@ -54,15 +82,17 @@ public class BaoCaoController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>b) Thống kê Thu - Chi - Lợi nhuận theo Quý và Năm</summary>
+    /// <summary>b) Thống kê Thu - Chi - Lợi nhuận theo Quý và Năm (có thể lọc theo khoảng ngày)</summary>
     [HttpGet("thu-chi-loi-nhuan-theo-quy")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetThuChiLoiNhuanTheoQuy(
         [FromQuery] int? nam = null,
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
         CancellationToken cancellationToken = default)
     {
-        var targetYear = nam ?? DateTime.UtcNow.Year;
-        var result = await _baoCaoService.GetThuChiLoiNhuanTheoQuyAsync(targetYear, cancellationToken);
+        var targetYear = nam ?? tuNgay?.Year ?? DateTime.UtcNow.Year;
+        var result = await _baoCaoService.GetThuChiLoiNhuanTheoQuyAsync(targetYear, tuNgay, denNgay, cancellationToken);
         return Ok(result);
     }
 
@@ -74,6 +104,20 @@ public class BaoCaoController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var result = await _baoCaoService.GetDoanhThuTheoNhanVienAsync(danhSachNam, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Thống kê tổng tiền Hóa đơn của Nhân viên theo Quý và Năm (có thể lọc theo khoảng ngày)</summary>
+    [HttpGet("doanh-thu-nhan-vien-quy")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetDoanhThuNhanVienTheoQuy(
+        [FromQuery] int? nam = null,
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetYear = nam ?? tuNgay?.Year ?? DateTime.UtcNow.Year;
+        var result = await _baoCaoService.GetDoanhThuNhanVienTheoQuyAsync(targetYear, tuNgay, denNgay, cancellationToken);
         return Ok(result);
     }
 
@@ -98,5 +142,37 @@ public class BaoCaoController : ControllerBase
         var targetYear = nam ?? DateTime.UtcNow.Year;
         var result = await _baoCaoService.GetDoanhThuSanPhamTheoQuyAsync(targetYear, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Xuất báo cáo thống kê ra file Excel (.xlsx)</summary>
+    [HttpGet("xuat-excel")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportExcel(
+        [FromQuery] string? loaiBaoCao = null,
+        [FromQuery] int? nam = null,
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        CancellationToken cancellationToken = default)
+    {
+        var bytes = await _baoCaoService.ExportExcelAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var prefix = string.IsNullOrEmpty(loaiBaoCao) ? "TongHop" : loaiBaoCao;
+        var fileName = $"BaoCao_{prefix}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    /// <summary>Xuất báo cáo thống kê ra file PDF (.pdf)</summary>
+    [HttpGet("xuat-pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportPdf(
+        [FromQuery] string? loaiBaoCao = null,
+        [FromQuery] int? nam = null,
+        [FromQuery] DateTime? tuNgay = null,
+        [FromQuery] DateTime? denNgay = null,
+        CancellationToken cancellationToken = default)
+    {
+        var bytes = await _baoCaoService.ExportPdfAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var prefix = string.IsNullOrEmpty(loaiBaoCao) ? "TongHop" : loaiBaoCao;
+        var fileName = $"BaoCao_{prefix}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf";
+        return File(bytes, "application/pdf", fileName);
     }
 }

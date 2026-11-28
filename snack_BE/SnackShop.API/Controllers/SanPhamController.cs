@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.HinhAnh;
@@ -43,7 +42,7 @@ public class SanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Thêm sản phẩm mới (chỉ admin - không bao gồm số lượng tồn)
+    /// Thêm sản phẩm mới (admin, quản lý - không bao gồm số lượng tồn)
     /// </summary>
     [HttpPost]
     [Authorize(Roles = "admin,quan_ly")]
@@ -58,7 +57,7 @@ public class SanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Cập nhật thông tin sản phẩm (chỉ admin - không cho sửa số lượng tồn)
+    /// Cập nhật thông tin sản phẩm (admin, quản lý - không cho sửa số lượng tồn)
     /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -74,7 +73,7 @@ public class SanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Cập nhật trạng thái sản phẩm dang_ban / ngung_ban (chỉ admin)
+    /// Cập nhật trạng thái sản phẩm dang_ban / ngung_ban (admin, quản lý)
     /// </summary>
     [HttpPatch("{id:guid}/trang-thai")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -106,7 +105,7 @@ public class SanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Tải lên hình ảnh cho sản phẩm (chỉ admin)
+    /// Tải lên hình ảnh cho sản phẩm (admin, quản lý)
     /// </summary>
     [HttpPost("{id:guid}/hinh-anh")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -128,7 +127,7 @@ public class SanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Xóa hình ảnh của sản phẩm (chỉ admin)
+    /// Xóa hình ảnh của sản phẩm (admin, quản lý)
     /// </summary>
     [HttpDelete("{id:guid}/hinh-anh/{maHinh:guid}")]
     [Authorize(Roles = "admin,quan_ly")]

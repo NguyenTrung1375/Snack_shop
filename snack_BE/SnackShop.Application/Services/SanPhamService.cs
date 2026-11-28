@@ -1,4 +1,3 @@
-using AutoMapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +14,11 @@ public class SanPhamService : ISanPhamService
 {
     private readonly IAppDbContext _db;
     private readonly IWebHostEnvironment _env;
-    private readonly IMapper _mapper;
 
-    public SanPhamService(IAppDbContext db, IWebHostEnvironment env, IMapper mapper)
+    public SanPhamService(IAppDbContext db, IWebHostEnvironment env)
     {
         _db = db;
         _env = env;
-        _mapper = mapper;
     }
 
     public async Task<PagedResult<SanPhamDto>> GetPagedListAsync(SanPhamFilterRequest request, CancellationToken cancellationToken = default)
@@ -161,43 +158,8 @@ public class SanPhamService : ISanPhamService
                 item.DiemTrungBinh = Math.Round(item.DiemTrungBinh, 1);
                 item.LaBanChay = top3Set.Contains(item.MaSanPham);
 
-                var directPromos = activePromos.Where(km => km.MaSanPham == item.MaSanPham).ToList();
-
-                if (directPromos.Count > 0)
-                {
-                    decimal bestGiaSauGiam = item.GiaBan;
-                    int bestPhanTram = 0;
-                    bool hasDiscount = false;
-
-                    foreach (var km in directPromos)
-                    {
-                        decimal giaGiam = item.GiaBan;
-                        int pct = 0;
-                        if (km.LoaiGiamGia == LoaiGiamGia.PhanTram)
-                        {
-                            giaGiam = Math.Max(0, item.GiaBan - (item.GiaBan * km.GiaTriGiam / 100m));
-                            pct = (int)Math.Round(km.GiaTriGiam);
-                        }
-                        else if (km.LoaiGiamGia == LoaiGiamGia.SoTien)
-                        {
-                            giaGiam = Math.Max(0, item.GiaBan - km.GiaTriGiam);
-                            pct = item.GiaBan > 0 ? (int)Math.Round((km.GiaTriGiam / item.GiaBan) * 100m) : 0;
-                        }
-
-                        if (giaGiam < bestGiaSauGiam)
-                        {
-                            bestGiaSauGiam = giaGiam;
-                            bestPhanTram = pct;
-                            hasDiscount = true;
-                        }
-                    }
-
-                    if (hasDiscount && bestGiaSauGiam < item.GiaBan)
-                    {
-                        item.GiaSauGiam = bestGiaSauGiam;
-                        item.PhanTramGiam = bestPhanTram;
-                    }
-                }
+                var directPromos = activePromos.Where(km => km.MaSanPham == item.MaSanPham);
+                (item.GiaSauGiam, item.PhanTramGiam) = FindBestProductDiscount(item.GiaBan, directPromos);
             }
         }
 
@@ -228,15 +190,7 @@ public class SanPhamService : ISanPhamService
                          now <= km.ChuongTrinhKhuyenMai.NgayKetThuc)
             .Select(km =>
             {
-                var giaSauGiam = product.GiaBan;
-                if (km.LoaiGiamGia == LoaiGiamGia.PhanTram)
-                {
-                    giaSauGiam = Math.Max(0, product.GiaBan - (product.GiaBan * km.GiaTriGiam / 100m));
-                }
-                else if (km.LoaiGiamGia == LoaiGiamGia.SoTien)
-                {
-                    giaSauGiam = Math.Max(0, product.GiaBan - km.GiaTriGiam);
-                }
+                var (giaSauGiam, _) = ComputePromoPrice(product.GiaBan, km);
 
                 return new KhuyenMaiSanPhamDto
                 {
@@ -245,7 +199,7 @@ public class SanPhamService : ISanPhamService
                     LoaiGiamGia = km.LoaiGiamGia.ToSnakeCase(),
                     GiaTriGiam = km.GiaTriGiam,
                     GiaSauGiam = giaSauGiam,
-                    NgayBatDau = km.ChuongTrinhKhuyenMai.NgayBatDau,
+                    NgayBatDau = km.ChuongTrinhKhuyenMai!.NgayBatDau,
                     NgayKetThuc = km.ChuongTrinhKhuyenMai.NgayKetThuc
                 };
             }).ToList();
@@ -306,67 +260,13 @@ public class SanPhamService : ISanPhamService
                          now <= km.ChuongTrinhKhuyenMai.NgayKetThuc)
             .ToListAsync(cancellationToken);
 
-        decimal? bestProductGiaSauGiam = null;
-        int? bestProductPhanTram = null;
-
-        var productPromos = allPromos.Where(km => km.MaSanPham == product.MaSanPham).ToList();
-
-        foreach (var km in productPromos)
-        {
-            decimal giaGiam = product.GiaBan;
-            int pct = 0;
-            if (km.LoaiGiamGia == LoaiGiamGia.PhanTram)
-            {
-                giaGiam = Math.Max(0, product.GiaBan - (product.GiaBan * km.GiaTriGiam / 100m));
-                pct = (int)Math.Round(km.GiaTriGiam);
-            }
-            else if (km.LoaiGiamGia == LoaiGiamGia.SoTien)
-            {
-                giaGiam = Math.Max(0, product.GiaBan - km.GiaTriGiam);
-                pct = product.GiaBan > 0 ? (int)Math.Round((km.GiaTriGiam / product.GiaBan) * 100m) : 0;
-            }
-
-            if (giaGiam < (bestProductGiaSauGiam ?? product.GiaBan))
-            {
-                bestProductGiaSauGiam = giaGiam;
-                bestProductPhanTram = pct;
-            }
-        }
+        var (bestProductGiaSauGiam, bestProductPhanTram) =
+            FindBestProductDiscount(product.GiaBan, allPromos.Where(km => km.MaSanPham == product.MaSanPham));
 
         foreach (var v in siblingVariants)
         {
-            var vPromos = allPromos.Where(km => km.MaSanPham == v.MaSanPham).ToList();
-
-            decimal? bestVGiaSauGiam = null;
-            int? bestVPct = null;
-
-            foreach (var km in vPromos)
-            {
-                decimal giaGiam = v.GiaBan;
-                int pct = 0;
-                if (km.LoaiGiamGia == LoaiGiamGia.PhanTram)
-                {
-                    giaGiam = Math.Max(0, v.GiaBan - (v.GiaBan * km.GiaTriGiam / 100m));
-                    pct = (int)Math.Round(km.GiaTriGiam);
-                }
-                else if (km.LoaiGiamGia == LoaiGiamGia.SoTien)
-                {
-                    giaGiam = Math.Max(0, v.GiaBan - km.GiaTriGiam);
-                    pct = v.GiaBan > 0 ? (int)Math.Round((km.GiaTriGiam / v.GiaBan) * 100m) : 0;
-                }
-
-                if (giaGiam < (bestVGiaSauGiam ?? v.GiaBan))
-                {
-                    bestVGiaSauGiam = giaGiam;
-                    bestVPct = pct;
-                }
-            }
-
-            if (bestVGiaSauGiam.HasValue && bestVGiaSauGiam.Value < v.GiaBan)
-            {
-                v.GiaSauGiam = bestVGiaSauGiam;
-                v.PhanTramGiam = bestVPct;
-            }
+            (v.GiaSauGiam, v.PhanTramGiam) =
+                FindBestProductDiscount(v.GiaBan, allPromos.Where(km => km.MaSanPham == v.MaSanPham));
         }
 
         var parentMoTa = product.MaSanPhamCha == null
@@ -397,8 +297,8 @@ public class SanPhamService : ISanPhamService
             MoTa = parentMoTa,
             DonViTinh = product.DonViTinh,
             GiaBan = product.GiaBan,
-            GiaSauGiam = bestProductGiaSauGiam < product.GiaBan ? bestProductGiaSauGiam : null,
-            PhanTramGiam = bestProductGiaSauGiam < product.GiaBan ? bestProductPhanTram : null,
+            GiaSauGiam = bestProductGiaSauGiam,
+            PhanTramGiam = bestProductPhanTram,
             SoLuongTon = product.SoLuongTon,
             MaSanPhamCha = product.MaSanPhamCha,
             KhoiLuong = product.KhoiLuong,
@@ -562,11 +462,7 @@ public class SanPhamService : ISanPhamService
             throw new AppException("Định dạng file không được hỗ trợ. Chỉ chấp nhận jpg, jpeg, png, webp, gif.", StatusCodes.Status400BadRequest);
         }
 
-        var webRoot = _env.WebRootPath;
-        if (string.IsNullOrEmpty(webRoot))
-        {
-            webRoot = Path.Combine(_env.ContentRootPath, "wwwroot");
-        }
+        var webRoot = GetWebRootPath();
 
         var uploadDir = Path.Combine(webRoot, "uploads", "san-pham");
         if (!Directory.Exists(uploadDir))
@@ -629,11 +525,7 @@ public class SanPhamService : ISanPhamService
         }
 
         // Delete physical file
-        var webRoot = _env.WebRootPath;
-        if (string.IsNullOrEmpty(webRoot))
-        {
-            webRoot = Path.Combine(_env.ContentRootPath, "wwwroot");
-        }
+        var webRoot = GetWebRootPath();
 
         var relativePath = hinhAnh.DuongDanAnh.TrimStart('/', '\\');
         var filePath = Path.Combine(webRoot, relativePath);
@@ -742,6 +634,49 @@ public class SanPhamService : ISanPhamService
             .ToListAsync(cancellationToken);
 
         return danhGias;
+    }
+
+    private string GetWebRootPath() =>
+        string.IsNullOrEmpty(_env.WebRootPath)
+            ? Path.Combine(_env.ContentRootPath, "wwwroot")
+            : _env.WebRootPath;
+
+    private static (decimal GiaGiam, int PhanTram) ComputePromoPrice(decimal giaBan, KhuyenMaiTheoSanPham km)
+    {
+        if (km.LoaiGiamGia == LoaiGiamGia.PhanTram)
+        {
+            return (Math.Max(0, giaBan - (giaBan * km.GiaTriGiam / 100m)), (int)Math.Round(km.GiaTriGiam));
+        }
+
+        if (km.LoaiGiamGia == LoaiGiamGia.SoTien)
+        {
+            var pct = giaBan > 0 ? (int)Math.Round((km.GiaTriGiam / giaBan) * 100m) : 0;
+            return (Math.Max(0, giaBan - km.GiaTriGiam), pct);
+        }
+
+        return (giaBan, 0);
+    }
+
+    private static (decimal? GiaSauGiam, int? PhanTramGiam) FindBestProductDiscount(
+        decimal giaBan,
+        IEnumerable<KhuyenMaiTheoSanPham> promos)
+    {
+        decimal bestGiaSauGiam = giaBan;
+        int? bestPhanTram = null;
+
+        foreach (var km in promos)
+        {
+            var (giaGiam, pct) = ComputePromoPrice(giaBan, km);
+            if (giaGiam < bestGiaSauGiam)
+            {
+                bestGiaSauGiam = giaGiam;
+                bestPhanTram = pct;
+            }
+        }
+
+        return bestGiaSauGiam < giaBan
+            ? (bestGiaSauGiam, bestPhanTram)
+            : (null, null);
     }
 
     private static TrangThaiSanPham ParseTrangThai(string status)

@@ -11,6 +11,7 @@ import {
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { getOrderDetail, getMyOrders } from '../api/orders';
 import ReviewModal from '../components/ReviewModal';
+import { formatVnd, getOrderStatusInfo } from '../utils/formatters';
 
 export default function OrderTrackingScreen({ navigation, route }) {
   const orderId = route?.params?.orderId;
@@ -62,9 +63,6 @@ export default function OrderTrackingScreen({ navigation, route }) {
       }
     }
   }, [autoReview, order]);
-
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -126,32 +124,7 @@ export default function OrderTrackingScreen({ navigation, route }) {
     },
   ];
 
-  const getStatusInfo = (st) => {
-    switch (st) {
-      case 'cho_xac_nhan':
-        return { text: 'Chờ xác nhận', bg: '#fef3c7', color: '#b45309' };
-      case 'da_xac_nhan':
-      case 'dang_chuan_bi':
-        return { text: 'Đã xác nhận', bg: '#dbeafe', color: '#1d4ed8' };
-      case 'dang_giao':
-        return { text: 'Đang giao hàng', bg: '#e0e7ff', color: '#4338ca' };
-      case 'da_giao':
-        return { text: 'Đã giao hàng', bg: '#dcfce7', color: '#15803d' };
-      case 'da_huy':
-        return { text: 'Đã hủy', bg: '#fee2e2', color: '#b91c1c' };
-      default: {
-        const clean = (st || '')
-          .replace(/da_xac_nhan/gi, 'Đã xác nhận')
-          .replace(/dang_giao/gi, 'Đang giao hàng')
-          .replace(/da_giao/gi, 'Đã giao hàng')
-          .replace(/da_huy/gi, 'Đã hủy')
-          .replace(/cho_xac_nhan/gi, 'Chờ xác nhận');
-        return { text: clean || 'Đang xử lý', bg: '#f1f5f9', color: '#475569' };
-      }
-    }
-  };
-
-  const statusInfo = getStatusInfo(status);
+  const statusInfo = getOrderStatusInfo(status);
 
   if (loading) {
     return (
@@ -186,7 +159,7 @@ export default function OrderTrackingScreen({ navigation, route }) {
         <View style={[styles.statusCard, isCancelled && { backgroundColor: '#fef2f2', borderColor: '#fca5a5' }]}>
           <View style={[styles.statusBadgePill, { backgroundColor: statusInfo.bg }]}>
             <Text style={[styles.statusBadgePillText, { color: statusInfo.color }]}>
-              {statusInfo.text}
+              {statusInfo.label}
             </Text>
           </View>
           <Text style={styles.orderCode}>Mã đơn: #{order?.maCode || orderCode || 'DH-NEW'}</Text>
@@ -365,17 +338,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ffedd5',
     marginBottom: spacing.md,
-  },
-  statusBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.primary,
-    color: '#fff',
-    fontWeight: '800',
-    fontSize: 11,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginBottom: 6,
   },
   statusBadgePill: {
     alignSelf: 'flex-start',

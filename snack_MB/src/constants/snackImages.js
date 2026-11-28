@@ -40,7 +40,7 @@ export const getCategoryThumbnail = (cat) => {
   if (name.includes('cơm cháy') || name.includes('com chay')) {
     return SNACK_CATEGORY_THUMBNAILS.com_chay;
   }
-  if (name.includes('da heo') || name.includes('da heo')) {
+  if (name.includes('da heo') || name.includes('da_heo')) {
     return SNACK_CATEGORY_THUMBNAILS.da_heo;
   }
   if (name.includes('rong biển') || name.includes('rong bien')) {

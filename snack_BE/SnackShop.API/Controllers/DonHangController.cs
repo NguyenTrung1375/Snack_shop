@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.DonHang;
@@ -11,7 +10,7 @@ namespace SnackShop.API.Controllers;
 [ApiController]
 [Route("api/don-hang")]
 [Route("don-hang")]
-public class DonHangController : ControllerBase
+public class DonHangController : ApiControllerBase
 {
     private readonly IDonHangService _donHangService;
     private readonly ICurrentUser _currentUser;
@@ -45,7 +44,7 @@ public class DonHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DatHang([FromBody] DatHangRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _donHangService.DatHangAsync(userId, request, cancellationToken);
         return Ok(result);
     }
@@ -58,7 +57,7 @@ public class DonHangController : ControllerBase
     [ProducesResponseType(typeof(PagedResult<DonHangDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCuaToi([FromQuery] DonHangFilterRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _donHangService.GetCuaToiAsync(userId, request, cancellationToken);
         return Ok(result);
     }
@@ -90,7 +89,7 @@ public class DonHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> HuyDon(Guid id, [FromBody] HuyDonHangRequest? request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var role = _currentUser.Role;
         var result = await _donHangService.HuyDonAsync(id, userId, role, request?.LyDoHuy, cancellationToken);
         return Ok(result);
@@ -118,7 +117,7 @@ public class DonHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CapNhatTrangThai(Guid id, [FromBody] CapNhatTrangThaiDonHangRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _donHangService.CapNhatTrangThaiAsync(id, request, userId, cancellationToken);
         return Ok(result);
     }
@@ -133,7 +132,7 @@ public class DonHangController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CapNhatThanhToan(Guid id, [FromBody] CapNhatTrangThaiThanhToanRequest request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = GetCurrentUserId(_currentUser);
         var result = await _donHangService.CapNhatThanhToanAsync(id, request, userId, cancellationToken);
         return Ok(result);
     }
@@ -151,15 +150,5 @@ public class DonHangController : ControllerBase
         var userId = _currentUser.Id;
         var result = await _donHangService.XuatHoaDonAsync(id, userId, cancellationToken);
         return Ok(result);
-    }
-
-    private Guid GetCurrentUserId()
-    {
-        var userId = _currentUser.Id;
-        if (!userId.HasValue || userId.Value == Guid.Empty)
-        {
-            throw new AppException("Không thể xác định thông tin người dùng từ token.", StatusCodes.Status401Unauthorized);
-        }
-        return userId.Value;
     }
 }

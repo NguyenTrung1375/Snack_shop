@@ -18,6 +18,7 @@ import { DEFAULT_SNACK_IMAGE } from '../constants/snackImages';
 import { getCart, updateCartItem, removeFromCart } from '../api/cart';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
+import { formatVnd } from '../utils/formatters';
 
 const FREESHIP_THRESHOLD = 200000;
 
@@ -34,10 +35,7 @@ export default function CartScreen({ navigation }) {
   const [voucherInput, setVoucherInput] = useState('');
 
   const { token } = useAuthStore();
-  const { setCartItems, fetchCart, appliedComboVouchers, getTotalComboSavings, getPrimaryComboVoucherCode } = useCartStore();
-
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
+  const { setCartItems } = useCartStore();
 
   const loadCart = useCallback(async () => {
     if (!token) {
@@ -207,10 +205,6 @@ export default function CartScreen({ navigation }) {
   const shippingFee = selectedItems.length > 0 ? (isFreeshipEligible ? 0 : BASE_SHIPPING_FEE) : 0;
   const shippingDiscount = isFreeshipEligible && selectedItems.length > 0 ? BASE_SHIPPING_FEE : 0;
 
-  const comboSavings = (appliedComboVouchers && appliedComboVouchers.length > 0)
-    ? (typeof getTotalComboSavings === 'function' ? getTotalComboSavings() : 0)
-    : 0;
-
   const voucherDiscount =
     appliedVoucher === 'SNACK30' && subtotal >= 99000
       ? 30000
@@ -218,7 +212,7 @@ export default function CartScreen({ navigation }) {
       ? 15000
       : 0;
 
-  const totalDiscount = voucherDiscount + shippingDiscount + comboSavings;
+  const totalDiscount = voucherDiscount + shippingDiscount;
   const grandTotal = Math.max(0, subtotal + (selectedItems.length > 0 ? BASE_SHIPPING_FEE : 0) - totalDiscount);
   const remainingForFreeship = Math.max(0, FREESHIP_THRESHOLD - subtotal);
   const freeshipProgress = Math.min(1, subtotal / FREESHIP_THRESHOLD);
@@ -278,8 +272,8 @@ export default function CartScreen({ navigation }) {
 
           <Text style={styles.freeshipNote}>
             {isFreeshipEligible
-              ? '🎉 Chúc mừng! Đơn hàng được miễn phí 15.000đ tiền ship!'
-              : `Mua thêm ${formatVnd(remainingForFreeship)} để nhận voucher giảm 15.000đ phí ship!`}
+              ? '🎉 Chúc mừng! Đơn hàng được miễn phí 20.000đ tiền ship!'
+              : `Mua thêm ${formatVnd(remainingForFreeship)} để nhận voucher giảm 20.000đ phí ship!`}
           </Text>
 
           {/* Progress Bar Track */}
@@ -415,41 +409,9 @@ export default function CartScreen({ navigation }) {
 
                       {/* Price & Stepper */}
                       <View style={styles.itemBottomRow}>
-                        {(() => {
-                          const matchedCombo = (appliedComboVouchers || []).find((c) =>
-                            (c.itemIds || []).includes(item.maSanPham)
-                          );
-                          if (matchedCombo && matchedCombo.originalPrice > 0 && matchedCombo.comboPrice > 0) {
-                            const discountRatio = matchedCombo.comboPrice / matchedCombo.originalPrice;
-                            const newPrice = Math.round(item.giaBan * discountRatio);
-                            const discountPercent = Math.round((1 - discountRatio) * 100);
-                            return (
-                              <View style={{ flexShrink: 1 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <Text style={styles.itemPrice}>
-                                    {formatVnd(newPrice)}
-                                  </Text>
-                                  <Text style={{ fontSize: 12, color: colors.textMuted, textDecorationLine: 'line-through' }}>
-                                    {formatVnd(item.giaBan)}
-                                  </Text>
-                                  <View style={{ backgroundColor: '#fee2e2', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
-                                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#dc2626' }}>
-                                      -{discountPercent}%
-                                    </Text>
-                                  </View>
-                                </View>
-                                <Text style={{ fontSize: 11, color: '#16a34a', fontWeight: '700', marginTop: 2 }}>
-                                  🎁 Ưu đãi theo {matchedCombo.comboName}
-                                </Text>
-                              </View>
-                            );
-                          }
-                          return (
-                            <Text style={styles.itemPrice}>
-                              {formatVnd(item.giaBan)}
-                            </Text>
-                          );
-                        })()}
+                        <Text style={styles.itemPrice}>
+                          {formatVnd(item.giaBan)}
+                        </Text>
 
                         <View style={styles.stepperWrap}>
                           <TouchableOpacity
@@ -609,17 +571,6 @@ export default function CartScreen({ navigation }) {
               </View>
             )}
 
-            {comboSavings > 0 && (
-              <View style={styles.billRow}>
-                <Text style={[styles.billLabel, { color: '#16a34a', fontWeight: '700' }]}>
-                  🎁 Ưu đãi Combo ăn vặt
-                </Text>
-                <Text style={[styles.billValue, { color: '#16a34a', fontWeight: '800' }]}>
-                  -{formatVnd(comboSavings)}
-                </Text>
-              </View>
-            )}
-
             {shippingDiscount > 0 && (
               <View style={styles.billRow}>
                 <Text style={[styles.billLabel, { color: colors.primary }]}>
@@ -701,14 +652,11 @@ export default function CartScreen({ navigation }) {
                 Alert.alert('Chưa chọn món', 'Vui lòng chọn ít nhất một món để thanh toán.');
                 return;
               }
-              const comboCode = getPrimaryComboVoucherCode ? getPrimaryComboVoucherCode() : null;
               navigation.navigate('Checkout', {
                 selectedItems,
                 subtotal,
                 grandTotal,
-                voucherCode: appliedVoucher || comboCode,
-                comboVoucherCode: comboCode,
-                comboDiscount: comboSavings,
+                voucherCode: appliedVoucher,
                 discount: totalDiscount,
               });
             }}

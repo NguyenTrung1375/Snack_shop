@@ -13,18 +13,12 @@ import { useAuthStore } from '../store/authStore';
 import { getProfile } from '../api/auth';
 import apiClient from '../api/client';
 import ServerConfigModal from '../components/ServerConfigModal';
+import { getRoleFlags } from '../utils/roles';
 
 export default function ProfileScreen({ navigation }) {
   const { user, token, logout, updateUser } = useAuthStore();
   const [showServerModal, setShowServerModal] = useState(false);
-
-  const userRole = (user?.vaiTro || user?.vai_tro || user?.role || user?.Role || user?.VaiTro || '')
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/[\s-]/g, '_');
-  const isAdmin = userRole === 'admin' || userRole === 'administrator';
-  const isManager = userRole === 'quan_ly' || userRole === 'quanly' || userRole === 'manager';
+  const { isAdmin, isManager } = getRoleFlags(user);
 
   useFocusEffect(
     useCallback(() => {
@@ -194,7 +188,7 @@ export default function ProfileScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'NotificationTab' })}
+            onPress={() => navigation.navigate('Notification')}
           >
             <Text style={styles.menuIcon}>🔔</Text>
             <Text style={styles.menuText}>Thông báo & Tin tức</Text>

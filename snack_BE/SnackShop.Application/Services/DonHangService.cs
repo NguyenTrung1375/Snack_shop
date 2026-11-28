@@ -37,47 +37,16 @@ public class DonHangService : IDonHangService
         var items = await ResolveOrderItemsAsync(khachHangId, req.ChiTiets, cancellationToken);
         var productDetails = await CalculateProductPricesAsync(items, cancellationToken);
 
-        decimal tienGiamGia = 0;
-        Guid? appliedCtkmId = null;
-        string? appliedTenKm = null;
-        string? appliedVoucherCode = null;
+        var (tienGiamGia, phiVanChuyen, appliedCtkmId, appliedTenKm, appliedVoucherCode) =
+            await ResolveOrderDiscountAndShippingAsync(
+                khachHangId,
+                productDetails.TienHang,
+                req.MaVoucher,
+                req.MaCtkm,
+                req.PhiVanChuyen,
+                includePromoLabels: true,
+                cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(req.MaVoucher))
-        {
-            var voucherResult = await _khuyenMaiService.KiemTraVoucherAsync(khachHangId ?? Guid.Empty, req.MaVoucher, productDetails.TienHang, cancellationToken);
-            tienGiamGia = voucherResult.TienGiamGia;
-            appliedCtkmId = voucherResult.MaCtkm == Guid.Empty ? null : voucherResult.MaCtkm;
-            appliedTenKm = voucherResult.TenKm;
-            appliedVoucherCode = voucherResult.MaCode;
-        }
-        else if (req.MaCtkm.HasValue)
-        {
-            var discount = await _khuyenMaiService.TinhTienGiamGiaAsync(req.MaCtkm.Value, productDetails.TienHang, khachHangId, cancellationToken);
-            var ctkm = await _db.ChuongTrinhKhuyenMais.FirstOrDefaultAsync(c => c.MaCtkm == req.MaCtkm.Value, cancellationToken);
-            tienGiamGia = discount;
-            appliedCtkmId = req.MaCtkm.Value;
-            appliedTenKm = ctkm?.TenKm;
-        }
-        else
-        {
-            var autoPromo = await FindBestInvoicePromotionAsync(productDetails.TienHang, cancellationToken);
-            if (autoPromo != null)
-            {
-                tienGiamGia = autoPromo.Value.Discount;
-                appliedCtkmId = autoPromo.Value.Ctkm.MaCtkm;
-                appliedTenKm = autoPromo.Value.Ctkm.TenKm;
-            }
-        }
-
-        var phiVanChuyen = req.PhiVanChuyen ?? 20000m;
-        // Miễn phí vận chuyển khi tiền hàng đạt từ 200.000đ trở lên
-        if (productDetails.TienHang >= 200000m)
-        {
-            phiVanChuyen = 0m;
-        }
-        if (phiVanChuyen < 0) phiVanChuyen = 0;
-
-        tienGiamGia = Math.Min(tienGiamGia, productDetails.TienHang);
         var tongTienThanhToan = productDetails.TienHang + phiVanChuyen - tienGiamGia;
 
         return new TinhTamDonHangResponse
@@ -122,40 +91,15 @@ public class DonHangService : IDonHangService
         var items = await ResolveOrderItemsAsync(khachHangId, req.ChiTiets, cancellationToken);
         var productDetails = await CalculateProductPricesAsync(items, cancellationToken);
 
-        decimal tienGiamGia = 0;
-        Guid? appliedCtkmId = null;
-
-        if (!string.IsNullOrWhiteSpace(req.MaVoucher))
-        {
-            var voucherResult = await _khuyenMaiService.KiemTraVoucherAsync(khachHangId, req.MaVoucher, productDetails.TienHang, cancellationToken);
-            tienGiamGia = voucherResult.TienGiamGia;
-            appliedCtkmId = voucherResult.MaCtkm == Guid.Empty ? null : voucherResult.MaCtkm;
-        }
-        else if (req.MaCtkm.HasValue)
-        {
-            var discount = await _khuyenMaiService.TinhTienGiamGiaAsync(req.MaCtkm.Value, productDetails.TienHang, khachHangId, cancellationToken);
-            tienGiamGia = discount;
-            appliedCtkmId = req.MaCtkm.Value;
-        }
-        else
-        {
-            var autoPromo = await FindBestInvoicePromotionAsync(productDetails.TienHang, cancellationToken);
-            if (autoPromo != null)
-            {
-                tienGiamGia = autoPromo.Value.Discount;
-                appliedCtkmId = autoPromo.Value.Ctkm.MaCtkm;
-            }
-        }
-
-        var phiVanChuyen = req.PhiVanChuyen ?? 20000m;
-        // Miễn phí vận chuyển khi tiền hàng đạt từ 200.000đ trở lên
-        if (productDetails.TienHang >= 200000m)
-        {
-            phiVanChuyen = 0m;
-        }
-        if (phiVanChuyen < 0) phiVanChuyen = 0;
-
-        tienGiamGia = Math.Min(tienGiamGia, productDetails.TienHang);
+        var (tienGiamGia, phiVanChuyen, appliedCtkmId, _, _) =
+            await ResolveOrderDiscountAndShippingAsync(
+                khachHangId,
+                productDetails.TienHang,
+                req.MaVoucher,
+                req.MaCtkm,
+                req.PhiVanChuyen,
+                includePromoLabels: false,
+                cancellationToken);
 
         var maCode = await GenerateMaCodeDonHangAsync(cancellationToken);
 
@@ -231,14 +175,7 @@ public class DonHangService : IDonHangService
 
     public async Task<DonHangDto> GetByIdAsync(Guid id, Guid? currentUserId, string? currentUserRole, CancellationToken cancellationToken = default)
     {
-        var donHang = await _db.DonHangs
-            .AsNoTracking()
-            .Include(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
-            .Include(d => d.ChuongTrinhKhuyenMai)
-            .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham)
-            .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.DanhGiaSanPham)
-            .Include(d => d.LichSuDonHangs).ThenInclude(ls => ls.NguoiDung)
-            .Include(d => d.HoaDon).ThenInclude(h => h.NhanVien).ThenInclude(nv => nv.NguoiDung)
+        var donHang = await QueryDonHangWithDetails()
             .FirstOrDefaultAsync(d => d.MaDonHang == id, cancellationToken);
 
         if (donHang == null)
@@ -256,15 +193,7 @@ public class DonHangService : IDonHangService
 
     public async Task<PagedResult<DonHangDto>> GetAllAsync(DonHangFilterRequest req, CancellationToken cancellationToken = default)
     {
-        var query = _db.DonHangs
-            .AsNoTracking()
-            .Include(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
-            .Include(d => d.ChuongTrinhKhuyenMai)
-            .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham)
-            .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.DanhGiaSanPham)
-            .Include(d => d.LichSuDonHangs).ThenInclude(ls => ls.NguoiDung)
-            .Include(d => d.HoaDon).ThenInclude(h => h.NhanVien).ThenInclude(nv => nv.NguoiDung)
-            .AsQueryable();
+        var query = QueryDonHangWithDetails();
 
         if (req.MaKhachHang.HasValue)
         {
@@ -340,18 +269,7 @@ public class DonHangService : IDonHangService
                 var existingInvoice = await _db.HoaDons.FirstOrDefaultAsync(h => h.MaDonHang == id, cancellationToken);
                 if (existingInvoice == null)
                 {
-                    var soHoaDon = await GenerateSoHoaDonAsync(cancellationToken);
-                    var isNv = await _db.NhanViens.AnyAsync(n => n.MaNguoiDung == currentUserId, cancellationToken);
-                    var validNvId = isNv ? (Guid?)currentUserId : await _db.NhanViens.Select(n => (Guid?)n.MaNguoiDung).FirstOrDefaultAsync(cancellationToken);
-                    var hoaDon = new HoaDon
-                    {
-                        MaHoaDon = Guid.NewGuid(),
-                        MaDonHang = id,
-                        MaNhanVien = validNvId,
-                        SoHoaDon = soHoaDon,
-                        TongTien = donHang.TongTienThanhToan,
-                        NgayXuatHoaDon = DateTime.UtcNow
-                    };
+                    var hoaDon = await CreateHoaDonEntityAsync(id, donHang.TongTienThanhToan, currentUserId, cancellationToken);
                     _db.HoaDons.Add(hoaDon);
                 }
             }
@@ -446,20 +364,7 @@ public class DonHangService : IDonHangService
             throw new AppException("Chỉ có thể xuất hóa đơn cho đơn hàng đã giao thành công.", StatusCodes.Status400BadRequest);
         }
 
-        var soHoaDon = await GenerateSoHoaDonAsync(cancellationToken);
-
-        var isNv = nhanVienId.HasValue && await _db.NhanViens.AnyAsync(n => n.MaNguoiDung == nhanVienId.Value, cancellationToken);
-        var validNvId = isNv ? nhanVienId : await _db.NhanViens.Select(n => (Guid?)n.MaNguoiDung).FirstOrDefaultAsync(cancellationToken);
-
-        var hoaDon = new HoaDon
-        {
-            MaHoaDon = Guid.NewGuid(),
-            MaDonHang = donHangId,
-            MaNhanVien = validNvId,
-            SoHoaDon = soHoaDon,
-            TongTien = donHang.TongTienThanhToan,
-            NgayXuatHoaDon = DateTime.UtcNow
-        };
+        var hoaDon = await CreateHoaDonEntityAsync(donHangId, donHang.TongTienThanhToan, nhanVienId, cancellationToken);
 
         _db.HoaDons.Add(hoaDon);
         await _db.SaveChangesAsync(cancellationToken);
@@ -469,12 +374,7 @@ public class DonHangService : IDonHangService
 
     public async Task<PagedResult<HoaDonDto>> GetAllHoaDonAsync(HoaDonFilterRequest req, CancellationToken cancellationToken = default)
     {
-        var query = _db.HoaDons
-            .AsNoTracking()
-            .Include(h => h.NhanVien).ThenInclude(nv => nv.NguoiDung)
-            .Include(h => h.DonHang).ThenInclude(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
-            .Include(h => h.DonHang).ThenInclude(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham)
-            .AsQueryable();
+        var query = QueryHoaDonWithDetails();
 
         var search = (req.Search ?? req.Keyword)?.Trim();
         if (!string.IsNullOrWhiteSpace(search))
@@ -526,11 +426,7 @@ public class DonHangService : IDonHangService
         var trimmed = query.Trim();
         var isGuid = Guid.TryParse(trimmed, out var guidValue);
 
-        var hoaDon = await _db.HoaDons
-            .AsNoTracking()
-            .Include(h => h.NhanVien).ThenInclude(nv => nv.NguoiDung)
-            .Include(h => h.DonHang).ThenInclude(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
-            .Include(h => h.DonHang).ThenInclude(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham)
+        var hoaDon = await QueryHoaDonWithDetails()
             .FirstOrDefaultAsync(h =>
                 (isGuid && (h.MaHoaDon == guidValue || h.MaDonHang == guidValue)) ||
                 h.SoHoaDon == trimmed ||
@@ -556,16 +452,105 @@ public class DonHangService : IDonHangService
 
     #region Private Helper Methods
 
-    private async Task<DonHangDto> GetByIdInternalAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var donHang = await _db.DonHangs
+    private IQueryable<DonHang> QueryDonHangWithDetails() =>
+        _db.DonHangs
             .AsNoTracking()
             .Include(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
             .Include(d => d.ChuongTrinhKhuyenMai)
             .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham)
             .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.DanhGiaSanPham)
             .Include(d => d.LichSuDonHangs).ThenInclude(ls => ls.NguoiDung)
-            .Include(d => d.HoaDon).ThenInclude(h => h.NhanVien).ThenInclude(nv => nv.NguoiDung)
+            .Include(d => d.HoaDon).ThenInclude(h => h!.NhanVien).ThenInclude(nv => nv!.NguoiDung);
+
+    private IQueryable<HoaDon> QueryHoaDonWithDetails() =>
+        _db.HoaDons
+            .AsNoTracking()
+            .Include(h => h.NhanVien).ThenInclude(nv => nv!.NguoiDung)
+            .Include(h => h.DonHang).ThenInclude(d => d.KhachHang).ThenInclude(k => k.NguoiDung)
+            .Include(h => h.DonHang).ThenInclude(d => d.ChiTietDonHangs).ThenInclude(ct => ct.SanPham);
+
+    private async Task<(decimal TienGiamGia, decimal PhiVanChuyen, Guid? AppliedCtkmId, string? AppliedTenKm, string? AppliedVoucherCode)>
+        ResolveOrderDiscountAndShippingAsync(
+            Guid? khachHangId,
+            decimal tienHang,
+            string? maVoucher,
+            Guid? maCtkm,
+            decimal? reqPhiVanChuyen,
+            bool includePromoLabels,
+            CancellationToken cancellationToken)
+    {
+        decimal tienGiamGia = 0;
+        Guid? appliedCtkmId = null;
+        string? appliedTenKm = null;
+        string? appliedVoucherCode = null;
+
+        if (!string.IsNullOrWhiteSpace(maVoucher))
+        {
+            var voucherResult = await _khuyenMaiService.KiemTraVoucherAsync(khachHangId ?? Guid.Empty, maVoucher, tienHang, cancellationToken);
+            tienGiamGia = voucherResult.TienGiamGia;
+            appliedCtkmId = voucherResult.MaCtkm == Guid.Empty ? null : voucherResult.MaCtkm;
+            if (includePromoLabels)
+            {
+                appliedTenKm = voucherResult.TenKm;
+                appliedVoucherCode = voucherResult.MaCode;
+            }
+        }
+        else if (maCtkm.HasValue)
+        {
+            tienGiamGia = await _khuyenMaiService.TinhTienGiamGiaAsync(maCtkm.Value, tienHang, khachHangId, cancellationToken);
+            appliedCtkmId = maCtkm.Value;
+            if (includePromoLabels)
+            {
+                var ctkm = await _db.ChuongTrinhKhuyenMais.FirstOrDefaultAsync(c => c.MaCtkm == maCtkm.Value, cancellationToken);
+                appliedTenKm = ctkm?.TenKm;
+            }
+        }
+        else
+        {
+            var autoPromo = await FindBestInvoicePromotionAsync(tienHang, cancellationToken);
+            if (autoPromo != null)
+            {
+                tienGiamGia = autoPromo.Value.Discount;
+                appliedCtkmId = autoPromo.Value.Ctkm.MaCtkm;
+                if (includePromoLabels)
+                {
+                    appliedTenKm = autoPromo.Value.Ctkm.TenKm;
+                }
+            }
+        }
+
+        var phiVanChuyen = reqPhiVanChuyen ?? 20000m;
+        // Miễn phí vận chuyển khi tiền hàng đạt từ 200.000đ trở lên
+        if (tienHang >= 200000m)
+        {
+            phiVanChuyen = 0m;
+        }
+        if (phiVanChuyen < 0) phiVanChuyen = 0;
+
+        tienGiamGia = Math.Min(tienGiamGia, tienHang);
+        return (tienGiamGia, phiVanChuyen, appliedCtkmId, appliedTenKm, appliedVoucherCode);
+    }
+
+    private async Task<HoaDon> CreateHoaDonEntityAsync(Guid donHangId, decimal tongTienThanhToan, Guid? nhanVienId, CancellationToken cancellationToken)
+    {
+        var soHoaDon = await GenerateSoHoaDonAsync(cancellationToken);
+        var isNv = nhanVienId.HasValue && await _db.NhanViens.AnyAsync(n => n.MaNguoiDung == nhanVienId.Value, cancellationToken);
+        var validNvId = isNv ? nhanVienId : await _db.NhanViens.Select(n => (Guid?)n.MaNguoiDung).FirstOrDefaultAsync(cancellationToken);
+
+        return new HoaDon
+        {
+            MaHoaDon = Guid.NewGuid(),
+            MaDonHang = donHangId,
+            MaNhanVien = validNvId,
+            SoHoaDon = soHoaDon,
+            TongTien = tongTienThanhToan,
+            NgayXuatHoaDon = DateTime.UtcNow
+        };
+    }
+
+    private async Task<DonHangDto> GetByIdInternalAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var donHang = await QueryDonHangWithDetails()
             .FirstOrDefaultAsync(d => d.MaDonHang == id, cancellationToken);
 
         if (donHang == null)
@@ -751,40 +736,35 @@ public class DonHangService : IDonHangService
         return null;
     }
 
-    private async Task<string> GenerateMaCodeDonHangAsync(CancellationToken cancellationToken)
+    private Task<string> GenerateMaCodeDonHangAsync(CancellationToken cancellationToken) =>
+        GenerateDailyCodeAsync(
+            "DH",
+            prefix => _db.DonHangs.CountAsync(d => d.MaCode.StartsWith(prefix), cancellationToken),
+            code => _db.DonHangs.AnyAsync(d => d.MaCode == code, cancellationToken));
+
+    private Task<string> GenerateSoHoaDonAsync(CancellationToken cancellationToken) =>
+        GenerateDailyCodeAsync(
+            "HD",
+            prefix => _db.HoaDons.CountAsync(h => h.SoHoaDon.StartsWith(prefix), cancellationToken),
+            code => _db.HoaDons.AnyAsync(h => h.SoHoaDon == code, cancellationToken));
+
+    private static async Task<string> GenerateDailyCodeAsync(
+        string prefixCode,
+        Func<string, Task<int>> countByPrefix,
+        Func<string, Task<bool>> existsCode)
     {
         var todayStr = DateTime.UtcNow.ToString("yyyyMMdd");
-        var prefix = $"DH{todayStr}";
+        var prefix = $"{prefixCode}{todayStr}";
 
-        var count = await _db.DonHangs
-            .CountAsync(d => d.MaCode.StartsWith(prefix), cancellationToken);
-
-        var maCode = $"{prefix}{(count + 1):D3}";
-        while (await _db.DonHangs.AnyAsync(d => d.MaCode == maCode, cancellationToken))
+        var count = await countByPrefix(prefix);
+        var code = $"{prefix}{(count + 1):D3}";
+        while (await existsCode(code))
         {
             count++;
-            maCode = $"{prefix}{(count + 1):D3}";
+            code = $"{prefix}{(count + 1):D3}";
         }
 
-        return maCode;
-    }
-
-    private async Task<string> GenerateSoHoaDonAsync(CancellationToken cancellationToken)
-    {
-        var todayStr = DateTime.UtcNow.ToString("yyyyMMdd");
-        var prefix = $"HD{todayStr}";
-
-        var count = await _db.HoaDons
-            .CountAsync(h => h.SoHoaDon.StartsWith(prefix), cancellationToken);
-
-        var soHoaDon = $"{prefix}{(count + 1):D3}";
-        while (await _db.HoaDons.AnyAsync(h => h.SoHoaDon == soHoaDon, cancellationToken))
-        {
-            count++;
-            soHoaDon = $"{prefix}{(count + 1):D3}";
-        }
-
-        return soHoaDon;
+        return code;
     }
 
     private static PhuongThucThanhToan ParsePhuongThucThanhToan(string? value)

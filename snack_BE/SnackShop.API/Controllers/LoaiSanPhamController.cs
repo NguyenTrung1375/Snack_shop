@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SnackShop.Application.DTOs.LoaiSanPham;
 using SnackShop.Application.Interfaces;
@@ -41,7 +40,7 @@ public class LoaiSanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Thêm loại sản phẩm mới (chỉ admin)
+    /// Thêm loại sản phẩm mới (admin, quản lý)
     /// </summary>
     [HttpPost]
     [Authorize(Roles = "admin,quan_ly")]
@@ -56,7 +55,7 @@ public class LoaiSanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Cập nhật loại sản phẩm (chỉ admin)
+    /// Cập nhật loại sản phẩm (admin, quản lý)
     /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]
@@ -72,7 +71,7 @@ public class LoaiSanPhamController : ControllerBase
     }
 
     /// <summary>
-    /// Xóa loại sản phẩm (chỉ admin)
+    /// Xóa loại sản phẩm (admin, quản lý)
     /// </summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "admin,quan_ly")]

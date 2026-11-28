@@ -2,14 +2,12 @@ import apiClient from '../../shared/api/apiClient';
 
 // Customer APIs
 export const calculateTempOrder = (payload) => apiClient.post('/don-hang/tinh-tam', payload).then((response) => response.data);
-export const calculateOrder = calculateTempOrder;
 
 export const createOrder = (payload) => apiClient.post('/don-hang', payload).then((response) => response.data);
 
 export const getMyOrders = (params) => apiClient.get('/don-hang/cua-toi', { params }).then((response) => response.data);
 
 export const getOrderDetail = (id) => apiClient.get(`/don-hang/${id}`).then((response) => response.data);
-export const getOrder = getOrderDetail;
 
 export const cancelOrder = (id, payload) => {
   const body = typeof payload === 'string' ? { lyDoHuy: payload } : (payload || {});

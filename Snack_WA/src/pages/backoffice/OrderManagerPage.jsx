@@ -7,12 +7,15 @@ import {
   Tag, 
   message, 
   Typography, 
-  Drawer, 
   Descriptions, 
   Image, 
   Spin, 
   Timeline, 
-  Popconfirm 
+  Popconfirm,
+  Row,
+  Col,
+  Card,
+  Empty
 } from 'antd';
 import { 
   EyeOutlined, 
@@ -20,7 +23,8 @@ import {
   CarOutlined, 
   CheckOutlined, 
   CloseCircleOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  CloseOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { 
@@ -31,6 +35,7 @@ import {
   useCancelOrder
 } from '../../features/orders/hooks';
 import { getOrderDetail } from '../../features/orders/api';
+import { formatVnd } from '../../shared/utils/formatters';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -74,9 +79,8 @@ export default function OrderManagerPage() {
   const { mutate: generateInvoice, isPending: isGeneratingInvoice } = useGenerateInvoice();
   const { mutate: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
-  // State for Right-side Order Detail Drawer
+  // State for Sub-form Order Detail
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const handleStatusChange = (id, currentStatus, newStatus) => {
@@ -134,8 +138,10 @@ export default function OrderManagerPage() {
   };
 
   const handleViewDetail = async (record) => {
+    if (selectedOrder?.maDonHang === record.maDonHang) {
+      return;
+    }
     setSelectedOrder(record);
-    setIsDetailOpen(true);
     try {
       setLoadingDetail(true);
       const detail = await getOrderDetail(record.maDonHang);
@@ -149,17 +155,28 @@ export default function OrderManagerPage() {
     }
   };
 
-  // Columns definition: ALL CELLS are clickable and point to the right-side detail drawer
+  // Columns definition: ALL CELLS are clickable and point to the sub-form
   const columns = [
     { 
       title: 'Mã ĐH', 
       dataIndex: 'maCode', 
       key: 'maCode', 
-      render: (val) => (
-        <Text strong style={{ color: '#ea580c' }}>
-          #{val}
-        </Text>
-      )
+      width: 120,
+      render: (val, record) => {
+        const isSelected = selectedOrder?.maDonHang === record.maDonHang;
+        return (
+          <Space orientation="vertical" size={2}>
+            <Text strong style={{ color: '#ea580c' }}>
+              #{val}
+            </Text>
+            {isSelected && (
+              <Tag color="orange" style={{ fontSize: 11, fontWeight: 700, borderRadius: 4 }}>
+                <EyeOutlined /> Đang xem
+              </Tag>
+            )}
+          </Space>
+        );
+      }
     },
     { 
       title: 'Khách hàng', 
@@ -178,15 +195,18 @@ export default function OrderManagerPage() {
       title: 'Ngày tạo', 
       dataIndex: 'ngayTao', 
       key: 'ngayTao',
+      width: 130,
       render: val => dayjs(val).format('DD/MM/YYYY HH:mm')
     },
     { 
       title: 'Tổng tiền', 
       dataIndex: 'tongTienThanhToan', 
       key: 'tongTienThanhToan',
+      align: 'right',
+      width: 135,
       render: val => (
         <Text strong style={{ color: '#c2410c' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
+          {formatVnd(val)}
         </Text>
       )
     },
@@ -194,6 +214,7 @@ export default function OrderManagerPage() {
       title: 'Thanh toán',
       dataIndex: 'trangThaiThanhToan',
       key: 'trangThaiThanhToan',
+      width: 130,
       render: (status) => (
         <Tag 
           color={status === 'da_thanh_toan' ? 'green' : 'orange'} 
@@ -207,6 +228,7 @@ export default function OrderManagerPage() {
       title: 'Trạng thái',
       dataIndex: 'trangThaiDonHang',
       key: 'trangThaiDonHang',
+      width: 130,
       render: (status) => (
         <Tag 
           color={statusColors[status]} 
@@ -228,7 +250,7 @@ export default function OrderManagerPage() {
           {item.hinhAnhDaiDien && (
             <Image src={item.hinhAnhDaiDien} width={42} height={42} style={{ borderRadius: 6, objectFit: 'cover' }} />
           )}
-          <span style={{ fontWeight: 600 }}>{val}</span>
+          <span style={{ fontWeight: 600, color: '#1e293b' }}>{val}</span>
         </Space>
       )
     },
@@ -236,318 +258,377 @@ export default function OrderManagerPage() {
       title: 'Đơn giá',
       dataIndex: 'giaBan',
       key: 'giaBan',
-      render: (val, item) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || item.donGia || 0),
+      align: 'right',
+      render: (val, item) => formatVnd(val || item.donGia || 0),
     },
     { title: 'SL', dataIndex: 'soLuong', key: 'soLuong', width: 60, align: 'center' },
     {
       title: 'Thành tiền',
       dataIndex: 'thanhTien',
       key: 'thanhTien',
+      align: 'right',
       render: (val, item) => (
         <Text strong style={{ color: '#ea580c' }}>
-          {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || ((item.giaBan || item.donGia || 0) * item.soLuong))}
+          {formatVnd(val || ((item.giaBan || item.donGia || 0) * item.soLuong))}
         </Text>
       ),
     },
   ];
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: 24, maxWidth: '100%', margin: '0 auto' }}>
       <Space style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
         <div>
           <Title level={4} style={{ margin: 0, color: '#431407' }}>📦 Quản lý Đơn hàng</Title>
           <Text type="secondary" style={{ fontSize: 13 }}>
-            👆 Nhấn vào bất kỳ ô nào trong hàng để mở ngăn chi tiết bên tay phải màn hình
+            💡 Nhấn vào bất kỳ đơn nào để mở Sub-form chi tiết 2 bảng bên cạnh (không bị che khuất danh sách đơn)
           </Text>
         </div>
-        <Select 
-          placeholder="Lọc trạng thái" 
-          allowClear 
-          style={{ width: 200 }}
-          onChange={val => setParams(p => ({ ...p, trangThai: val, page: 1 }))}
-        >
-          {Object.keys(statusLabels).map(key => (
-            <Option key={key} value={key}>{statusLabels[key]}</Option>
-          ))}
-        </Select>
+        <Space>
+          <Select 
+            placeholder="Lọc trạng thái" 
+            allowClear 
+            style={{ width: 180 }}
+            onChange={val => setParams(p => ({ ...p, trangThai: val, page: 1 }))}
+          >
+            {Object.keys(statusLabels).map(key => (
+              <Option key={key} value={key}>{statusLabels[key]}</Option>
+            ))}
+          </Select>
+          {selectedOrder && (
+            <Button onClick={() => setSelectedOrder(null)} icon={<CloseOutlined />}>
+              Đóng xem chi tiết
+            </Button>
+          )}
+        </Space>
       </Space>
 
-      <Table
-        columns={columns}
-        dataSource={data?.items || []}
-        rowKey="maDonHang"
-        loading={isLoading}
-        onRow={(record) => ({
-          onClick: () => {
-            handleViewDetail(record);
-          },
-          style: { cursor: 'pointer' },
-        })}
-        pagination={{
-          current: params.page,
-          pageSize: params.pageSize,
-          total: data?.totalCount || 0,
-          showTotal: (total) => `Tổng cộng ${total} đơn hàng`,
-          onChange: (page, pageSize) => setParams((p) => ({ ...p, page, pageSize })),
-        }}
-        bordered
-        style={{ background: '#fff', borderRadius: 12 }}
-      />
+      {/* Thiết kế 2 Bảng: Bảng 1 (Danh sách Đơn hàng) & Bảng 2 (Sub-form Chi tiết món ăn & xử lý) */}
+      <Row gutter={[16, 16]}>
+        {/* BẢNG 1: DANH SÁCH TẤT CẢ ĐƠN HÀNG */}
+        <Col xs={24} lg={selectedOrder ? 11 : 24} style={{ transition: 'all 0.3s ease' }}>
+          <Card
+            title={
+              <Space>
+                <span>📋 Danh sách Đơn hàng</span>
+                <Tag color="orange">{data?.totalCount || 0} đơn</Tag>
+              </Space>
+            }
+            bordered={false}
+            style={{ 
+              borderRadius: 12, 
+              boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+              maxHeight: selectedOrder ? 'calc(100vh - 200px)' : undefined,
+              overflowY: selectedOrder ? 'auto' : undefined
+            }}
+          >
+            <Table
+              columns={columns}
+              dataSource={data?.items || []}
+              rowKey="maDonHang"
+              loading={isLoading}
+              onRow={(record) => {
+                const isSelected = selectedOrder?.maDonHang === record.maDonHang;
+                return {
+                  onClick: () => handleViewDetail(record),
+                  style: {
+                    cursor: 'pointer',
+                    backgroundColor: isSelected ? '#fff7ed' : undefined,
+                    borderLeft: isSelected ? '4px solid #ea580c' : '4px solid transparent',
+                    transition: 'all 0.2s ease'
+                  },
+                };
+              }}
+              pagination={{
+                current: params.page,
+                pageSize: params.pageSize,
+                total: data?.totalCount || 0,
+                showTotal: (total) => `Tổng ${total} đơn`,
+                onChange: (page, pageSize) => setParams((p) => ({ ...p, page, pageSize })),
+                size: selectedOrder ? 'small' : 'default'
+              }}
+              bordered
+              locale={{ emptyText: <Empty description="Không tìm thấy đơn hàng nào" /> }}
+            />
+          </Card>
+        </Col>
 
-      {/* Right-side Slide-over Pop-up Drawer */}
-      <Drawer
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 8 }}>
-            <Space size="middle">
-              <span style={{ fontSize: 22 }}>📦</span>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 16, color: '#431407' }}>
-                  Chi tiết Đơn hàng #{selectedOrder?.maCode || selectedOrder?.maDonHang?.slice(0, 8) || ''}
+        {/* BẢNG 2: SUB-FORM CHI TIẾT ĐƠN HÀNG ĐƯỢC CHỌN (Có thanh cuộn dọc độc lập) */}
+        {selectedOrder && (
+          <Col xs={24} lg={13} style={{ transition: 'all 0.3s ease' }}>
+            <Card
+              bordered
+              style={{
+                borderRadius: 12,
+                boxShadow: '0 4px 18px rgba(234, 88, 12, 0.08)',
+                border: '1.5px solid #fed7aa',
+                background: '#ffffff',
+                height: 'calc(100vh - 200px)',
+                display: 'flex',
+                flexDirection: 'column'
+              }}
+              styles={{
+                body: {
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: 16
+                }
+              }}
+              title={
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 20 }}>📦</span>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 16, color: '#431407' }}>
+                      Chi tiết Đơn hàng #{selectedOrder.maCode || selectedOrder.maDonHang?.slice(0, 8) || ''}
+                    </div>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      Đặt lúc: {selectedOrder.ngayTao ? dayjs(selectedOrder.ngayTao).format('DD/MM/YYYY HH:mm:ss') : '—'}
+                    </Text>
+                  </div>
                 </div>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  Đặt lúc: {selectedOrder?.ngayTao ? dayjs(selectedOrder.ngayTao).format('DD/MM/YYYY HH:mm:ss') : '—'}
-                </Text>
-              </div>
-            </Space>
-            {selectedOrder?.trangThaiDonHang && (
-              <Tag 
-                color={statusColors[selectedOrder.trangThaiDonHang]} 
-                style={{ fontSize: 13, padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}
-              >
-                {statusLabels[selectedOrder.trangThaiDonHang] || selectedOrder.trangThaiDonHang}
-              </Tag>
-            )}
-          </div>
-        }
-        placement="right"
-        width={700}
-        open={isDetailOpen}
-        onClose={() => setIsDetailOpen(false)}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              ID: {selectedOrder?.maDonHang}
-            </Text>
-            <Button onClick={() => setIsDetailOpen(false)}>
-              Đóng
-            </Button>
-          </div>
-        }
-      >
-        {loadingDetail ? (
-          <div style={{ textAlign: 'center', padding: 60 }}>
-            <Spin size="large" />
-            <div style={{ marginTop: 14, color: '#64748b' }}>Đang tải dữ liệu chi tiết đơn hàng từ máy chủ...</div>
-          </div>
-        ) : selectedOrder && (
-          <div>
-            {/* Quick Actions & Status Control Bar */}
-            <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: 10, border: '1px solid #e2e8f0', marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-                <Space direction="vertical" size={2}>
-                  <Text type="secondary" style={{ fontSize: 12 }}>Cập nhật trạng thái đơn:</Text>
-                  <Select 
-                    value={selectedOrder.trangThaiDonHang} 
-                    onChange={(val) => handleStatusChange(selectedOrder.maDonHang, selectedOrder.trangThaiDonHang, val)}
-                    disabled={selectedOrder.trangThaiDonHang === 'da_giao' || selectedOrder.trangThaiDonHang === 'da_huy'}
-                    loading={isUpdatingStatus}
-                    style={{ width: 175 }}
-                  >
-                    {Object.keys(statusLabels).map(key => {
-                      const allowed = allowedNextStates[selectedOrder.trangThaiDonHang] || [selectedOrder.trangThaiDonHang];
-                      return (
-                        <Option key={key} value={key} disabled={!allowed.includes(key)}>
-                          {statusLabels[key]}
-                        </Option>
-                      );
-                    })}
-                  </Select>
+              }
+              extra={
+                <Space>
+                  {selectedOrder.trangThaiDonHang && (
+                    <Tag 
+                      color={statusColors[selectedOrder.trangThaiDonHang]} 
+                      style={{ fontSize: 12, padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}
+                    >
+                      {statusLabels[selectedOrder.trangThaiDonHang] || selectedOrder.trangThaiDonHang}
+                    </Tag>
+                  )}
+                  <Button 
+                    type="text" 
+                    icon={<CloseOutlined />} 
+                    onClick={() => setSelectedOrder(null)} 
+                    title="Đóng sub-form"
+                  />
                 </Space>
-
-                <Space direction="vertical" size={2}>
-                  <Text type="secondary" style={{ fontSize: 12 }}>Trạng thái thanh toán:</Text>
-                  <Select 
-                    value={selectedOrder.trangThaiThanhToan === 'da_thanh_toan'} 
-                    onChange={(val) => handlePaymentChange(selectedOrder.maDonHang, val)}
-                    disabled={selectedOrder.trangThaiDonHang === 'da_huy'}
-                    loading={isUpdatingPayment}
-                    style={{ width: 175 }}
-                  >
-                    <Option value={false}>⏳ Chưa thanh toán</Option>
-                    <Option value={true}>✅ Đã thanh toán</Option>
-                  </Select>
-                </Space>
-              </div>
-
-              {/* Status Action Buttons */}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
-                {selectedOrder.trangThaiDonHang === 'cho_xac_nhan' && (
-                  <Button
-                    type="primary"
-                    icon={<CheckCircleOutlined />}
-                    style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                    onClick={() => handleStatusChange(selectedOrder.maDonHang, 'cho_xac_nhan', 'da_xac_nhan')}
-                    loading={isUpdatingStatus}
-                  >
-                    ✓ Xác nhận duyệt đơn
-                  </Button>
-                )}
-                {selectedOrder.trangThaiDonHang === 'da_xac_nhan' && (
-                  <Button
-                    type="primary"
-                    icon={<CarOutlined />}
-                    style={{ background: '#2563eb', borderColor: '#2563eb' }}
-                    onClick={() => handleStatusChange(selectedOrder.maDonHang, 'da_xac_nhan', 'dang_giao')}
-                    loading={isUpdatingStatus}
-                  >
-                    🚚 Bàn giao vận chuyển
-                  </Button>
-                )}
-                {selectedOrder.trangThaiDonHang === 'dang_giao' && (
-                  <Button
-                    type="primary"
-                    icon={<CheckOutlined />}
-                    style={{ background: '#059669', borderColor: '#059669' }}
-                    onClick={() => handleStatusChange(selectedOrder.maDonHang, 'dang_giao', 'da_giao')}
-                    loading={isUpdatingStatus}
-                  >
-                    🏁 Hoàn tất giao hàng
-                  </Button>
-                )}
-                {selectedOrder.trangThaiDonHang === 'da_giao' && !selectedOrder.hoaDon && (
-                  <Button
-                    type="primary"
-                    icon={<FileTextOutlined />}
-                    style={{ background: '#0284c7', borderColor: '#0284c7' }}
-                    onClick={() => handleCreateInvoice(selectedOrder.maDonHang)}
-                    loading={isGeneratingInvoice}
-                  >
-                    🧾 Xuất hóa đơn bán lẻ
-                  </Button>
-                )}
-                {['cho_xac_nhan', 'da_xac_nhan'].includes(selectedOrder.trangThaiDonHang) && (
-                  <Popconfirm
-                    title="Hủy đơn hàng này?"
-                    description="Bạn có chắc chắn muốn hủy đơn hàng này không? Tồn kho sẽ được tự động hoàn lại."
-                    onConfirm={() => handleCancelOrder(selectedOrder.maDonHang)}
-                    okText="Hủy đơn"
-                    cancelText="Quay lại"
-                    okButtonProps={{ danger: true }}
-                  >
-                    <Button danger icon={<CloseCircleOutlined />} loading={isCancelling}>
-                      ✕ Hủy đơn
-                    </Button>
-                  </Popconfirm>
-                )}
-              </div>
-            </div>
-
-            {/* Customer & Shipping Section */}
-            <Descriptions 
-              title={<span style={{ color: '#431407', fontWeight: 700, fontSize: 14 }}>👤 Thông tin giao nhận</span>} 
-              bordered 
-              size="small" 
-              column={2} 
-              style={{ marginBottom: 20 }}
+              }
             >
-              <Descriptions.Item label="Người nhận">
-                <Text strong>{selectedOrder.tenNguoiNhan}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Số điện thoại">
-                <a href={`tel:${selectedOrder.sdtNguoiNhan}`} style={{ color: '#2563eb', fontWeight: 600 }}>
-                  📞 {selectedOrder.sdtNguoiNhan}
-                </a>
-              </Descriptions.Item>
-              <Descriptions.Item label="Địa chỉ giao" span={2}>
-                <Text>{selectedOrder.diaChiGiaoHang || 'Tại quầy / Cửa hàng'}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Phương thức TT">
-                <Tag color="purple">{selectedOrder.phuongThucThanhToan?.toUpperCase() || 'COD'}</Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="Trạng thái TT">
-                <Tag color={selectedOrder.trangThaiThanhToan === 'da_thanh_toan' ? 'green' : 'orange'}>
-                  {paymentLabels[selectedOrder.trangThaiThanhToan] || selectedOrder.trangThaiThanhToan}
-                </Tag>
-              </Descriptions.Item>
-              {selectedOrder.ghiChu && (
-                <Descriptions.Item label="Ghi chú shipper" span={2}>
-                  <Text style={{ fontStyle: 'italic', color: '#b45309' }}>{selectedOrder.ghiChu}</Text>
-                </Descriptions.Item>
-              )}
-              {selectedOrder.hoaDon && (
-                <Descriptions.Item label="Hóa đơn phát hành" span={2}>
-                  <Tag color="cyan">🧾 Số HĐ: {selectedOrder.hoaDon.soHoaDon}</Tag>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    (Xuất lúc {dayjs(selectedOrder.hoaDon.ngayXuatHoaDon).format('DD/MM/YYYY HH:mm')})
-                  </Text>
-                </Descriptions.Item>
-              )}
-            </Descriptions>
+              {loadingDetail ? (
+                <div style={{ textAlign: 'center', padding: 60 }}>
+                  <Spin size="large" />
+                  <div style={{ marginTop: 14, color: '#64748b' }}>Đang tải dữ liệu chi tiết đơn hàng từ máy chủ...</div>
+                </div>
+              ) : (
+                <div>
+                  {/* Thanh điều khiển trạng thái nhanh */}
+                  <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, border: '1px solid #e2e8f0', marginBottom: 16 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                      <Space direction="vertical" size={2}>
+                        <Text type="secondary" style={{ fontSize: 11 }}>Cập nhật trạng thái:</Text>
+                        <Select 
+                          value={selectedOrder.trangThaiDonHang} 
+                          onChange={(val) => handleStatusChange(selectedOrder.maDonHang, selectedOrder.trangThaiDonHang, val)}
+                          disabled={selectedOrder.trangThaiDonHang === 'da_giao' || selectedOrder.trangThaiDonHang === 'da_huy'}
+                          loading={isUpdatingStatus}
+                          size="small"
+                          style={{ width: 160 }}
+                        >
+                          {Object.keys(statusLabels).map(key => {
+                            const allowed = allowedNextStates[selectedOrder.trangThaiDonHang] || [selectedOrder.trangThaiDonHang];
+                            return (
+                              <Option key={key} value={key} disabled={!allowed.includes(key)}>
+                                {statusLabels[key]}
+                              </Option>
+                            );
+                          })}
+                        </Select>
+                      </Space>
 
-            {/* Ordered Food Items Table */}
-            <div style={{ marginBottom: 20 }}>
-              <Title level={5} style={{ marginBottom: 10, color: '#431407' }}>
-                🍱 Danh sách món ăn ({(selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []).length})
-              </Title>
-              <Table
-                columns={orderItemColumns}
-                dataSource={selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []}
-                rowKey={(item, idx) => item.maChiTietDonHang || idx}
-                pagination={false}
-                size="small"
-                bordered
-              />
-            </div>
+                      <Space direction="vertical" size={2}>
+                        <Text type="secondary" style={{ fontSize: 11 }}>Trạng thái thanh toán:</Text>
+                        <Select 
+                          value={selectedOrder.trangThaiThanhToan === 'da_thanh_toan'} 
+                          onChange={(val) => handlePaymentChange(selectedOrder.maDonHang, val)}
+                          disabled={selectedOrder.trangThaiDonHang === 'da_huy'}
+                          loading={isUpdatingPayment}
+                          size="small"
+                          style={{ width: 160 }}
+                        >
+                          <Option value={false}>⏳ Chưa thanh toán</Option>
+                          <Option value={true}>✅ Đã thanh toán</Option>
+                        </Select>
+                      </Space>
+                    </div>
 
-            {/* Pricing Summary Breakdown */}
-            <div style={{ background: '#fff7ed', padding: 16, borderRadius: 10, border: '1px solid #fed7aa', marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>Tiền món ăn:</Text>
-                <Text strong>{new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.tienHang || 0)}</Text>
-              </div>
-              {Number(selectedOrder.tienGiamGia) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <Text>Giảm giá voucher:</Text>
-                  <Text style={{ color: '#16a34a', fontWeight: 'bold' }}>
-                    -{new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.tienGiamGia)}
-                  </Text>
+                    {/* Nút hành động nhanh */}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
+                      {selectedOrder.trangThaiDonHang === 'cho_xac_nhan' && (
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<CheckCircleOutlined />}
+                          style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'cho_xac_nhan', 'da_xac_nhan')}
+                          loading={isUpdatingStatus}
+                        >
+                          Duyệt đơn
+                        </Button>
+                      )}
+                      {selectedOrder.trangThaiDonHang === 'da_xac_nhan' && (
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<CarOutlined />}
+                          style={{ background: '#2563eb', borderColor: '#2563eb' }}
+                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'da_xac_nhan', 'dang_giao')}
+                          loading={isUpdatingStatus}
+                        >
+                          Giao hàng
+                        </Button>
+                      )}
+                      {selectedOrder.trangThaiDonHang === 'dang_giao' && (
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<CheckOutlined />}
+                          style={{ background: '#059669', borderColor: '#059669' }}
+                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'dang_giao', 'da_giao')}
+                          loading={isUpdatingStatus}
+                        >
+                          Hoàn tất giao
+                        </Button>
+                      )}
+                      {selectedOrder.trangThaiDonHang === 'da_giao' && !selectedOrder.hoaDon && (
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<FileTextOutlined />}
+                          style={{ background: '#0284c7', borderColor: '#0284c7' }}
+                          onClick={() => handleCreateInvoice(selectedOrder.maDonHang)}
+                          loading={isGeneratingInvoice}
+                        >
+                          Xuất hóa đơn
+                        </Button>
+                      )}
+                      {['cho_xac_nhan', 'da_xac_nhan'].includes(selectedOrder.trangThaiDonHang) && (
+                        <Popconfirm
+                          title="Hủy đơn hàng này?"
+                          description="Tồn kho sẽ được tự động hoàn lại."
+                          onConfirm={() => handleCancelOrder(selectedOrder.maDonHang)}
+                          okText="Hủy đơn"
+                          cancelText="Quay lại"
+                          okButtonProps={{ danger: true }}
+                        >
+                          <Button danger size="small" icon={<CloseCircleOutlined />} loading={isCancelling}>
+                            Hủy đơn
+                          </Button>
+                        </Popconfirm>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Thông tin người nhận */}
+                  <Descriptions 
+                    title={<span style={{ color: '#431407', fontWeight: 700, fontSize: 13 }}>👤 Thông tin giao nhận</span>} 
+                    bordered 
+                    size="small" 
+                    column={{ xs: 1, sm: 2 }}
+                    style={{ marginBottom: 16 }}
+                  >
+                    <Descriptions.Item label="Người nhận">
+                      <Text strong>{selectedOrder.tenNguoiNhan}</Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Số điện thoại">
+                      <a href={`tel:${selectedOrder.sdtNguoiNhan}`} style={{ color: '#2563eb', fontWeight: 600 }}>
+                        📞 {selectedOrder.sdtNguoiNhan}
+                      </a>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Địa chỉ giao" span={2}>
+                      <Text>{selectedOrder.diaChiGiaoHang || 'Tại quầy / Cửa hàng'}</Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Phương thức TT">
+                      <Tag color="purple">{selectedOrder.phuongThucThanhToan?.toUpperCase() || 'COD'}</Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Trạng thái TT">
+                      <Tag color={selectedOrder.trangThaiThanhToan === 'da_thanh_toan' ? 'green' : 'orange'}>
+                        {paymentLabels[selectedOrder.trangThaiThanhToan] || selectedOrder.trangThaiThanhToan}
+                      </Tag>
+                    </Descriptions.Item>
+                    {selectedOrder.ghiChu && (
+                      <Descriptions.Item label="Ghi chú shipper" span={2}>
+                        <Text style={{ fontStyle: 'italic', color: '#b45309' }}>{selectedOrder.ghiChu}</Text>
+                      </Descriptions.Item>
+                    )}
+                    {selectedOrder.hoaDon && (
+                      <Descriptions.Item label="Hóa đơn phát hành" span={2}>
+                        <Tag color="cyan">🧾 Số HĐ: {selectedOrder.hoaDon.soHoaDon}</Tag>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          (Xuất lúc {dayjs(selectedOrder.hoaDon.ngayXuatHoaDon).format('DD/MM/YYYY HH:mm')})
+                        </Text>
+                      </Descriptions.Item>
+                    )}
+                  </Descriptions>
+
+                  {/* BẢNG CON: CHI TIẾT MÓN ĂN TRONG ĐƠN HÀNG */}
+                  <div style={{ marginBottom: 16 }}>
+                    <Title level={5} style={{ marginBottom: 8, color: '#431407' }}>
+                      🍱 Bảng danh sách món ăn ({(selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []).length} món)
+                    </Title>
+                    <Table
+                      columns={orderItemColumns}
+                      dataSource={selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []}
+                      rowKey={(item, idx) => item.maChiTietDonHang || idx}
+                      pagination={false}
+                      size="small"
+                      bordered
+                    />
+                  </div>
+
+                  {/* TỔNG KẾT THANH TOÁN */}
+                  <div style={{ background: '#fff7ed', padding: 14, borderRadius: 10, border: '1px solid #fed7aa', marginBottom: 16 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <Text>Tiền món ăn:</Text>
+                      <Text strong>{formatVnd(selectedOrder.tienHang || 0)}</Text>
+                    </div>
+                    {Number(selectedOrder.tienGiamGia) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <Text>Giảm giá voucher:</Text>
+                        <Text style={{ color: '#16a34a', fontWeight: 'bold' }}>
+                          -{formatVnd(selectedOrder.tienGiamGia)}
+                        </Text>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <Text>Phí vận chuyển:</Text>
+                      <Text>{formatVnd(selectedOrder.phiVanChuyen || 0)}</Text>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #fed7aa', paddingTop: 6, marginTop: 4 }}>
+                      <Text strong style={{ fontSize: 14 }}>Tổng thanh toán:</Text>
+                      <Text strong style={{ fontSize: 17, color: '#ea580c' }}>
+                        {formatVnd(selectedOrder.tongTienThanhToan || 0)}
+                      </Text>
+                    </div>
+                  </div>
+
+                  {/* TIMELINE LỊCH SỬ XỬ LÝ ĐƠN HÀNG */}
+                  {selectedOrder.lichSus && selectedOrder.lichSus.length > 0 && (
+                    <div>
+                      <Title level={5} style={{ marginBottom: 10, color: '#431407' }}>⏱️ Lịch sử xử lý đơn hàng</Title>
+                      <Timeline
+                        items={selectedOrder.lichSus.map((hist) => ({
+                          color: hist.trangThaiMoi === 'da_giao' ? 'green' : hist.trangThaiMoi === 'da_huy' ? 'red' : 'blue',
+                          children: (
+                            <div>
+                              <Text strong>{statusLabels[hist.trangThaiMoi] || hist.trangThaiMoi}</Text>
+                              {hist.ghiChu ? <span style={{ color: '#64748b', marginLeft: 8 }}>({hist.ghiChu})</span> : null}
+                              <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                                {hist.thoiGianThayDoi ? dayjs(hist.thoiGianThayDoi).format('DD/MM/YYYY HH:mm:ss') : ''}
+                              </div>
+                            </div>
+                          )
+                        }))}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>Phí vận chuyển:</Text>
-                <Text>{new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.phiVanChuyen || 0)}</Text>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #fed7aa', paddingTop: 8, marginTop: 4 }}>
-                <Text strong style={{ fontSize: 15 }}>Tổng thanh toán:</Text>
-                <Text strong style={{ fontSize: 18, color: '#ea580c' }}>
-                  {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.tongTienThanhToan || 0)}
-                </Text>
-              </div>
-            </div>
-
-            {/* Order Timeline History */}
-            {selectedOrder.lichSus && selectedOrder.lichSus.length > 0 && (
-              <div>
-                <Title level={5} style={{ marginBottom: 12, color: '#431407' }}>⏱️ Lịch sử xử lý đơn hàng</Title>
-                <Timeline
-                  items={selectedOrder.lichSus.map((hist) => ({
-                    color: hist.trangThaiMoi === 'da_giao' ? 'green' : hist.trangThaiMoi === 'da_huy' ? 'red' : 'blue',
-                    children: (
-                      <div>
-                        <Text strong>{statusLabels[hist.trangThaiMoi] || hist.trangThaiMoi}</Text>
-                        {hist.ghiChu ? <span style={{ color: '#64748b', marginLeft: 8 }}>({hist.ghiChu})</span> : null}
-                        <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                          {hist.thoiGianThayDoi ? dayjs(hist.thoiGianThayDoi).format('DD/MM/YYYY HH:mm:ss') : ''}
-                        </div>
-                      </div>
-                    )
-                  }))}
-                />
-              </div>
-            )}
-          </div>
+            </Card>
+          </Col>
         )}
-      </Drawer>
+      </Row>
     </div>
   );
 }

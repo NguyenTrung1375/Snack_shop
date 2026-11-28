@@ -15,9 +15,7 @@ import {
   ThunderboltOutlined,
   SafetyCertificateOutlined,
   SyncOutlined,
-  GiftOutlined,
-  OrderedListOutlined,
-  FireOutlined
+  GiftOutlined
 } from '@ant-design/icons';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../shared/auth/authStore';
@@ -98,18 +96,6 @@ export default function StoreLayout() {
       key: '/san-pham',
       icon: <AppstoreOutlined />,
       label: <Link to="/san-pham">Món ăn vặt</Link>,
-    },
-    {
-      key: '/combo',
-      icon: <FireOutlined style={{ color: '#ea580c' }} />,
-      label: (
-        <Link to="/combo" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span>Combo Ưu Đãi</span>
-          <Tag color="volcano" style={{ margin: 0, fontSize: '10px', padding: '0 5px', lineHeight: '16px', borderRadius: 4 }}>
-            HOT
-          </Tag>
-        </Link>
-      ),
     },
   ];
 
@@ -465,13 +451,6 @@ function BottomNav({ pathname, token, cartCount }) {
       path: '/san-pham',
       icon: <AppstoreOutlined />,
       active: pathname.startsWith('/san-pham'),
-    },
-    {
-      key: 'combos',
-      label: 'Combo',
-      path: '/combo',
-      icon: <FireOutlined />,
-      active: pathname.startsWith('/combo'),
     },
     {
       key: 'cart',

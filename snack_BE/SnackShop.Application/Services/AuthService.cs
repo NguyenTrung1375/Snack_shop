@@ -27,157 +27,31 @@ public class AuthService : IAuthService
         _mapper = mapper;
     }
 
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(request.Email))
-        {
-            throw new AppException("Email không được để trống.", 400);
-        }
+    public Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default) =>
+        CreateAccountAsync(
+            request.Email,
+            request.MatKhau,
+            request.Ten,
+            request.HoLot,
+            request.SoDienThoai,
+            request.DiaChi,
+            VaiTro.KhachHang,
+            mucLuong: 0m,
+            ngayVaoLam: null,
+            cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(request.MatKhau))
-        {
-            throw new AppException("Mật khẩu không được để trống.", 400);
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Ten))
-        {
-            throw new AppException("Tên không được để trống.", 400);
-        }
-
-        if (string.IsNullOrWhiteSpace(request.HoLot))
-        {
-            throw new AppException("Họ lót không được để trống.", 400);
-        }
-
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-
-        var emailExists = await _db.NguoiDungs
-            .AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
-
-        if (emailExists)
-        {
-            throw new AppException("Email đã được sử dụng.", 409);
-        }
-
-        var userId = Guid.NewGuid();
-
-        var nguoiDung = new NguoiDung
-        {
-            MaNguoiDung = userId,
-            HoLot = request.HoLot.Trim(),
-            Ten = request.Ten.Trim(),
-            Email = normalizedEmail,
-            MatKhau = _passwordHasher.HashPassword(request.MatKhau),
-            SoDienThoai = string.IsNullOrWhiteSpace(request.SoDienThoai) ? null : request.SoDienThoai.Trim(),
-            DiaChi = string.IsNullOrWhiteSpace(request.DiaChi) ? null : request.DiaChi.Trim(),
-            VaiTro = VaiTro.KhachHang,
-            TrangThai = TrangThaiNguoiDung.HoatDong,
-            NgayTao = DateTime.Now,
-            NgayCapNhat = DateTime.Now
-        };
-
-        var khachHang = new KhachHang
-        {
-            MaNguoiDung = userId,
-            NguoiDung = nguoiDung
-        };
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            _db.NguoiDungs.Add(nguoiDung);
-            _db.KhachHangs.Add(khachHang);
-            await _db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
-
-        var roleSnakeCase = nguoiDung.VaiTro.ToSnakeCase();
-        var token = _jwtTokenService.GenerateToken(nguoiDung.MaNguoiDung, nguoiDung.Email, roleSnakeCase);
-
-        var response = _mapper.Map<AuthResponse>(nguoiDung);
-        response.Token = token;
-        return response;
-    }
-
-    public async Task<AuthResponse> TaoTaiKhoanAsync(TaoTaiKhoanRequest request, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(request.Email))
-            throw new AppException("Email không được để trống.", 400);
-
-        if (string.IsNullOrWhiteSpace(request.MatKhau))
-            throw new AppException("Mật khẩu không được để trống.", 400);
-
-        if (string.IsNullOrWhiteSpace(request.Ten))
-            throw new AppException("Tên không được để trống.", 400);
-
-        if (string.IsNullOrWhiteSpace(request.HoLot))
-            throw new AppException("Họ lót không được để trống.", 400);
-
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-
-        if (await _db.NguoiDungs.AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken))
-            throw new AppException("Email đã được sử dụng.", 409);
-
-        var userId = Guid.NewGuid();
-
-        var nguoiDung = new NguoiDung
-        {
-            MaNguoiDung = userId,
-            HoLot = request.HoLot.Trim(),
-            Ten = request.Ten.Trim(),
-            Email = normalizedEmail,
-            MatKhau = _passwordHasher.HashPassword(request.MatKhau),
-            SoDienThoai = string.IsNullOrWhiteSpace(request.SoDienThoai) ? null : request.SoDienThoai.Trim(),
-            DiaChi = string.IsNullOrWhiteSpace(request.DiaChi) ? null : request.DiaChi.Trim(),
-            VaiTro = request.VaiTro,
-            TrangThai = TrangThaiNguoiDung.HoatDong,
-            NgayTao = DateTime.Now,
-            NgayCapNhat = DateTime.Now
-        };
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            _db.NguoiDungs.Add(nguoiDung);
-
-            switch (request.VaiTro)
-            {
-                case VaiTro.KhachHang:
-                    _db.KhachHangs.Add(new KhachHang { MaNguoiDung = userId, NguoiDung = nguoiDung });
-                    break;
-                case VaiTro.NhanVien:
-                case VaiTro.QuanLy:
-                    _db.NhanViens.Add(new NhanVien
-                    {
-                        MaNguoiDung = userId,
-                        MucLuong = request.MucLuong,
-                        NgayVaoLam = request.NgayVaoLam
-                    });
-                    break;
-                // Admin: chỉ tạo NguoiDung, không tạo entity con
-            }
-
-            await _db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
-
-        var roleSnakeCase = nguoiDung.VaiTro.ToSnakeCase();
-        var token = _jwtTokenService.GenerateToken(nguoiDung.MaNguoiDung, nguoiDung.Email, roleSnakeCase);
-
-        var response = _mapper.Map<AuthResponse>(nguoiDung);
-        response.Token = token;
-        return response;
-    }
+    public Task<AuthResponse> TaoTaiKhoanAsync(TaoTaiKhoanRequest request, CancellationToken cancellationToken = default) =>
+        CreateAccountAsync(
+            request.Email,
+            request.MatKhau,
+            request.Ten,
+            request.HoLot,
+            request.SoDienThoai,
+            request.DiaChi,
+            request.VaiTro,
+            request.MucLuong,
+            request.NgayVaoLam,
+            cancellationToken);
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
@@ -201,12 +75,7 @@ public class AuthService : IAuthService
             throw new AppException("Tài khoản đã bị ngừng hoạt động.", 401);
         }
 
-        var roleSnakeCase = user.VaiTro.ToSnakeCase();
-        var token = _jwtTokenService.GenerateToken(user.MaNguoiDung, user.Email, roleSnakeCase);
-
-        var response = _mapper.Map<AuthResponse>(user);
-        response.Token = token;
-        return response;
+        return BuildAuthResponse(user);
     }
 
     public async Task<AuthResponse> RefreshSessionAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -224,6 +93,104 @@ public class AuthService : IAuthService
             throw new AppException("Tài khoản đã bị ngừng hoạt động, không thể duy trì phiên làm việc.", 401);
         }
 
+        return BuildAuthResponse(user);
+    }
+
+    private async Task<AuthResponse> CreateAccountAsync(
+        string email,
+        string matKhau,
+        string ten,
+        string hoLot,
+        string? soDienThoai,
+        string? diaChi,
+        VaiTro vaiTro,
+        decimal mucLuong,
+        DateOnly? ngayVaoLam,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            throw new AppException("Email không được để trống.", 400);
+        }
+
+        if (string.IsNullOrWhiteSpace(matKhau))
+        {
+            throw new AppException("Mật khẩu không được để trống.", 400);
+        }
+
+        if (string.IsNullOrWhiteSpace(ten))
+        {
+            throw new AppException("Tên không được để trống.", 400);
+        }
+
+        if (string.IsNullOrWhiteSpace(hoLot))
+        {
+            throw new AppException("Họ lót không được để trống.", 400);
+        }
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+
+        var emailExists = await _db.NguoiDungs
+            .AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
+
+        if (emailExists)
+        {
+            throw new AppException("Email đã được sử dụng.", 409);
+        }
+
+        var userId = Guid.NewGuid();
+
+        var nguoiDung = new NguoiDung
+        {
+            MaNguoiDung = userId,
+            HoLot = hoLot.Trim(),
+            Ten = ten.Trim(),
+            Email = normalizedEmail,
+            MatKhau = _passwordHasher.HashPassword(matKhau),
+            SoDienThoai = string.IsNullOrWhiteSpace(soDienThoai) ? null : soDienThoai.Trim(),
+            DiaChi = string.IsNullOrWhiteSpace(diaChi) ? null : diaChi.Trim(),
+            VaiTro = vaiTro,
+            TrangThai = TrangThaiNguoiDung.HoatDong,
+            NgayTao = DateTime.Now,
+            NgayCapNhat = DateTime.Now
+        };
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            _db.NguoiDungs.Add(nguoiDung);
+
+            switch (vaiTro)
+            {
+                case VaiTro.KhachHang:
+                    _db.KhachHangs.Add(new KhachHang { MaNguoiDung = userId, NguoiDung = nguoiDung });
+                    break;
+                case VaiTro.NhanVien:
+                case VaiTro.QuanLy:
+                    _db.NhanViens.Add(new NhanVien
+                    {
+                        MaNguoiDung = userId,
+                        MucLuong = mucLuong,
+                        NgayVaoLam = ngayVaoLam
+                    });
+                    break;
+                // Admin: chỉ tạo NguoiDung, không tạo entity con
+            }
+
+            await _db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        return BuildAuthResponse(nguoiDung);
+    }
+
+    private AuthResponse BuildAuthResponse(NguoiDung user)
+    {
         var roleSnakeCase = user.VaiTro.ToSnakeCase();
         var token = _jwtTokenService.GenerateToken(user.MaNguoiDung, user.Email, roleSnakeCase);
 

@@ -20,6 +20,7 @@ import { addToCart } from '../api/cart';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 import { semanticSearchProducts } from '../utils/searchHelper';
+import { formatVnd } from '../utils/formatters';
 
 const SORT_OPTIONS = [
   { label: 'Phổ biến nhất', value: 'popular' },
@@ -45,9 +46,6 @@ export default function ProductsScreen({ navigation, route }) {
 
   const { token } = useAuthStore();
   const { fetchCart, incrementCount } = useCartStore();
-
-  const formatVnd = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 
   const loadData = useCallback(async (forceRefresh = false) => {
     try {

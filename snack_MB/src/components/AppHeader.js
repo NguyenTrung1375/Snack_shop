@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
+import { getRoleFlags } from '../utils/roles';
 
 export default function AppHeader({
   navigation,
@@ -16,14 +17,7 @@ export default function AppHeader({
   const insets = useSafeAreaInsets();
   const cartCount = useCartStore((s) => s.cartCount);
   const user = useAuthStore((s) => s.user);
-
-  const userRole = (user?.vaiTro || user?.vai_tro || user?.role || user?.Role || user?.VaiTro || '')
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/[\s-]/g, '_');
-  const isAdmin = userRole === 'admin' || userRole === 'administrator';
-  const isManager = userRole === 'quan_ly' || userRole === 'quanly' || userRole === 'manager';
+  const { isAdmin, isManager } = getRoleFlags(user);
 
   return (
     <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top, 12) }]}>

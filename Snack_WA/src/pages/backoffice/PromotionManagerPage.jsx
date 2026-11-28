@@ -20,7 +20,6 @@ import {
   Divider, 
   Statistic, 
   Badge, 
-  Tooltip,
   Alert,
   Empty
 } from 'antd';
@@ -48,7 +47,7 @@ import {
 import { useProducts } from '../../features/catalog/hooks';
 
 const { RangePicker } = DatePicker;
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 const { Option } = Select;
 
 export default function PromotionManagerPage() {

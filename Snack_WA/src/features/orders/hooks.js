@@ -3,7 +3,6 @@ import * as api from './api';
 
 // Customer Hooks
 export const useCalculateTempOrder = () => useMutation({ mutationFn: api.calculateTempOrder });
-export const useCalculateOrder = useCalculateTempOrder;
 
 export const useCreateOrder = () => {
   const qc = useQueryClient();
@@ -22,7 +21,6 @@ export const useMyOrdersQuery = (params) => {
     queryFn: () => api.getMyOrders(params),
   });
 };
-export const useMyOrders = useMyOrdersQuery;
 
 export const useOrderDetailQuery = (id) => {
   return useQuery({
@@ -31,7 +29,6 @@ export const useOrderDetailQuery = (id) => {
     enabled: !!id,
   });
 };
-export const useOrder = useOrderDetailQuery;
 
 export const useCancelOrder = () => {
   const qc = useQueryClient();

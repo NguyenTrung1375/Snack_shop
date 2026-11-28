@@ -1,4 +1,3 @@
-using BCrypt.Net;
 using SnackShop.Application.Interfaces;
 
 namespace SnackShop.Infrastructure.Security;

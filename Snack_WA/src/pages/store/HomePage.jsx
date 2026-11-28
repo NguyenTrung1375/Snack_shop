@@ -2,80 +2,27 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ArrowRightOutlined, 
   ShoppingOutlined, 
-  ShoppingCartOutlined, 
   FireOutlined, 
   ThunderboltOutlined, 
   SafetyCertificateOutlined, 
   GiftOutlined, 
   StarFilled,
-  HeartOutlined,
   CheckCircleOutlined,
   CopyOutlined,
   ClockCircleOutlined,
-  TrophyOutlined,
-  CrownOutlined,
   RocketOutlined,
   ShopOutlined,
   LeftOutlined,
   RightOutlined,
   DownloadOutlined
 } from '@ant-design/icons';
-import { Button, Card, Col, Row, Space, Typography, Tag, Skeleton, message, Tooltip, Progress, Rate, Avatar } from 'antd';
+import { Button, Card, Col, Row, Typography, Tag, Skeleton, message, Tooltip, Rate, Avatar } from 'antd';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../../shared/auth/authStore';
-import { useProductsQuery, useCategories, useFeaturedReviews } from '../../features/catalog/hooks';
+import { useProductsQuery, useFeaturedReviews } from '../../features/catalog/hooks';
 import { formatVnd, formatDate } from '../../shared/utils/formatters';
-import { SNACK_COMBOS } from '../../shared/constants/snackCombos';
-import { useComboCartStore } from '../../features/cart/comboCartStore';
-import { addToCart } from '../../features/cart/api';
-import { useQueryClient } from '@tanstack/react-query';
 
-const fallbackSnackCategories = [
-  { name: 'Khô gà lá chanh', emoji: '🍗', tag: 'Bán chạy nhất' },
-  { name: 'Bánh tráng cuốn/trộn', emoji: '🌯', tag: 'Hot trend' },
-  { name: 'Cơm cháy chà bông', emoji: '🍘', tag: 'Giòn rụm' },
-  { name: 'Rong biển cháy tỏi', emoji: '🌿', tag: 'Thơm nức' },
-  { name: 'Trái cây sấy dẻo', emoji: '🥭', tag: 'Healthy' },
-  { name: 'Đồ ăn vặt tuổi thơ', emoji: '🍭', tag: 'Hoài niệm' },
-];
-
-const flattenCategoryTree = (nodes = [], depth = 0) => {
-  let result = [];
-  for (const item of nodes) {
-    const id = item.maLoaiSanPham || item.maLoai;
-    const name = item.tenLoaiSanPham || item.tenLoai;
-    if (!id || !name) continue;
-    result.push({
-      id,
-      name,
-      depth,
-      isChild: !!item.maLoaiCha,
-    });
-    if (item.loaiCons && item.loaiCons.length > 0) {
-      result = result.concat(flattenCategoryTree(item.loaiCons, depth + 1));
-    }
-  }
-  return result;
-};
-
-// Danh sách 5 Banner thiết kế phong phú, bắt mắt chạy slide ở đầu trang chủ
+// Danh sách Banner thiết kế phong phú, bắt mắt chạy slide ở đầu trang chủ
 const HOME_BANNERS = [
-  {
-    id: 'combo-hot',
-    badgeIcon: '🔥',
-    badgeText: 'SIÊU COMBO 2026 • TIẾT KIỆM ĐẾN 35%',
-    title: '20+ Combo Ăn Vặt Chuẩn Vị, Siêu Tiết Kiệm',
-    subtitle: 'Thưởng thức trọn vẹn khô gà, khô bò, bánh tráng dẻo & cơm cháy đáy nồi. Tự động áp mã voucher ngầm cực sâu!',
-    primaryCtaText: 'Săn Combo Ngay',
-    primaryCtaLink: '/combo',
-    gradient: 'radial-gradient(120% 120% at 85% 20%, #ff5e14 0%, #ea580c 55%, #c2410c 100%)',
-    boxShadow: '0 12px 32px rgba(234, 88, 12, 0.25)',
-    highlightTag: 'HOT DEAL COMBO',
-    highlightMain: 'Chỉ Từ 39K',
-    highlightSub: 'Tặng kèm Voucher 30K',
-    tags: ['🍗 20 Combo Có Sẵn', '🏷️ Giảm Đến 35%', '⚡ Tự Động Áp Mã'],
-    mascotLabel: 'COMBO HOT',
-  },
   {
     id: 'flash-sale-do-kho',
     badgeIcon: '⚡',
@@ -145,42 +92,7 @@ const HOME_BANNERS = [
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const token = useAuthStore((state) => state.token);
-  const addComboVoucher = useComboCartStore((state) => state.addComboVoucher);
-  const [addingComboId, setAddingComboId] = useState(null);
-
-  const handleQuickAddCombo = async (combo, e) => {
-    e?.preventDefault();
-    e?.stopPropagation();
-
-    if (!token) {
-      message.warning('Vui lòng đăng nhập để thêm combo vào giỏ hàng');
-      navigate('/dang-nhap');
-      return;
-    }
-
-    try {
-      setAddingComboId(combo.id);
-      for (const item of combo.items) {
-        await addToCart({
-          maSanPham: item.maSanPham,
-          soLuong: item.soLuong || 1,
-        });
-      }
-      addComboVoucher(combo);
-      await queryClient.invalidateQueries({ queryKey: ['cart'] });
-      message.success(`Đã thêm trọn bộ "${combo.name}" vào giỏ hàng! Tiết kiệm ${formatVnd(combo.savedAmount || 0)}.`);
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể thêm combo lúc này');
-    } finally {
-      setAddingComboId(null);
-    }
-  };
-
-  const role = useAuthStore((state) => state.user?.vaiTro || state.user?.role);
   const { data, isLoading } = useProductsQuery({ page: 1, pageSize: 12, sapXep: 'ban_chay' });
-  const { data: rawCategories = [] } = useCategories();
   const products = data?.items || [];
 
   // Countdown timer cho khối Giờ Vàng Flash Sale (đếm lùi thời gian thực)
@@ -225,47 +137,6 @@ export default function HomePage() {
 
   const handleBannerNext = () => {
     setBannerSlideIndex((prev) => (prev >= HOME_BANNERS.length - 1 ? 0 : prev + 1));
-  };
-
-  // Slider cho 7 combo sản phẩm (hiển thị 3 combo trên desktop, tự động trượt qua mỗi 3.5s)
-  const [comboSlideIndex, setComboSlideIndex] = useState(0);
-  const [isComboPaused, setIsComboPaused] = useState(false);
-  const [comboItemsPerView, setComboItemsPerView] = useState(() => {
-    if (typeof window !== 'undefined') {
-      if (window.innerWidth < 640) return 1;
-      if (window.innerWidth < 1024) return 2;
-      return 3;
-    }
-    return 3;
-  });
-
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth < 640) setComboItemsPerView(1);
-      else if (window.innerWidth < 1024) setComboItemsPerView(2);
-      else setComboItemsPerView(3);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const comboMaxIndex = Math.max(0, SNACK_COMBOS.length - comboItemsPerView);
-
-  // Auto-slide effect mỗi 3.5s (tự tạm dừng khi hover)
-  useEffect(() => {
-    if (isComboPaused) return;
-    const interval = setInterval(() => {
-      setComboSlideIndex((prev) => (prev >= comboMaxIndex ? 0 : prev + 1));
-    }, 3500);
-    return () => clearInterval(interval);
-  }, [isComboPaused, comboMaxIndex]);
-
-  const handleComboPrev = () => {
-    setComboSlideIndex((prev) => (prev <= 0 ? comboMaxIndex : prev - 1));
-  };
-
-  const handleComboNext = () => {
-    setComboSlideIndex((prev) => (prev >= comboMaxIndex ? 0 : prev + 1));
   };
 
   // Lấy dữ liệu đánh giá thực tế từ database (ưu tiên mới nhất)
@@ -342,7 +213,7 @@ export default function HomePage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 48 }}>
       
-      {/* 1. Hero Multi-Banner Slider (Thiết kế nhỏ gọn, tinh tế & chạy slide 5 banner) */}
+      {/* 1. Hero Multi-Banner Slider (Thiết kế nhỏ gọn, tinh tế & chạy slide 4 banner) */}
       <section 
         onMouseEnter={() => setIsBannerPaused(true)}
         onMouseLeave={() => setIsBannerPaused(false)}
@@ -983,7 +854,7 @@ export default function HomePage() {
                         {/* Giá */}
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 8 }}>
                           <span style={{ color: '#dc2626', fontWeight: 900, fontSize: '1.15rem' }}>
-                            {formatVnd(hasDiscount ? p.giaSauGiam : p.GiaBan || p.giaBan)}
+                            {formatVnd(hasDiscount ? p.giaSauGiam : p.giaBan)}
                           </span>
                           {hasDiscount && (
                             <span style={{ textDecoration: 'line-through', color: '#a8a29e', fontSize: '0.78rem' }}>
@@ -1023,323 +894,7 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 4. Gợi Ý Set Ăn Vặt Tiết Kiệm - Càng Đông Càng Vui (Auto-sliding Carousel 3 combo) */}
-      <section 
-        style={{
-          background: 'linear-gradient(180deg, #fef3c7 0%, #ffedd5 100%)',
-          borderRadius: 28,
-          padding: 'clamp(24px, 4vw, 40px)',
-          border: '1.5px solid #fed7aa',
-          position: 'relative'
-        }}
-      >
-        {/* Header Section: Tiêu đề + Nút điều khiển trượt */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 24 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <span style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: 6, 
-                padding: '4px 12px', 
-                borderRadius: 20, 
-                background: '#ea580c', 
-                color: '#fff', 
-                fontSize: '11px', 
-                fontWeight: 800, 
-                textTransform: 'uppercase'
-              }}>
-                👥 Set Ăn Vặt Tiết Kiệm
-              </span>
-              <span style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: '#c2410c',
-                background: 'rgba(255, 237, 213, 0.95)',
-                padding: '3px 8px',
-                borderRadius: 12,
-                border: '1px solid #fed7aa'
-              }}>
-                ⚡ Tự động trượt 3.5s
-              </span>
-            </div>
-            <Typography.Title level={3} style={{ margin: 0, color: '#431407', fontWeight: 900, letterSpacing: '-0.3px' }}>
-              Gợi Ý Set Ăn Vặt Tiết Kiệm - Càng Đông Càng Vui
-            </Typography.Title>
-            <Typography.Text style={{ color: '#78716c', fontSize: '0.92rem' }}>
-              Các set mix sẵn thơm ngon từ khô gà, khô bò, da heo đến bánh tráng cho cày phim, họp nhóm và tiệc văn phòng
-            </Typography.Text>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ 
-              fontSize: '12px', 
-              fontWeight: 800, 
-              color: '#78350f', 
-              background: 'rgba(254, 240, 138, 0.95)', 
-              padding: '7px 14px', 
-              borderRadius: 12,
-              border: '1px solid #fde047',
-              display: 'inline-block'
-            }}>
-              🚚 Freeship đơn từ 150K
-            </div>
-            <Link to="/combo">
-              <Button 
-                type="primary" 
-                style={{ 
-                  borderRadius: 10, 
-                  fontWeight: 700, 
-                  background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                  border: 'none',
-                  boxShadow: '0 2px 8px rgba(234, 88, 12, 0.25)'
-                }}
-              >
-                Xem 20+ Combo →
-              </Button>
-            </Link>
-            <Space>
-              <Button 
-                shape="circle" 
-                icon={<LeftOutlined />} 
-                onClick={handleComboPrev}
-                style={{ 
-                  border: '1.5px solid #fed7aa', 
-                  background: '#ffffff', 
-                  color: '#c2410c', 
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.06)' 
-                }} 
-                title="Xem combo trước"
-              />
-              <Button 
-                shape="circle" 
-                icon={<RightOutlined />} 
-                onClick={handleComboNext}
-                style={{ 
-                  border: '1.5px solid #fed7aa', 
-                  background: '#ffffff', 
-                  color: '#c2410c', 
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.06)' 
-                }} 
-                title="Xem combo tiếp theo"
-              />
-            </Space>
-          </div>
-        </div>
-
-        {/* Carousel Slider: Hiển thị 3 combo trên desktop, tự động trượt */}
-        <div 
-          onMouseEnter={() => setIsComboPaused(true)}
-          onMouseLeave={() => setIsComboPaused(false)}
-          style={{ overflow: 'hidden', width: '100%', margin: '0 -10px', padding: '12px 10px 4px' }}
-        >
-          <div 
-            style={{
-              display: 'flex',
-              transition: 'transform 0.5s cubic-bezier(0.25, 1, 0.5, 1)',
-              transform: `translateX(-${comboSlideIndex * (100 / comboItemsPerView)}%)`,
-            }}
-          >
-            {SNACK_COMBOS.map((combo) => (
-              <div 
-                key={combo.id}
-                style={{
-                  flex: `0 0 ${100 / comboItemsPerView}%`,
-                  padding: '0 10px',
-                  boxSizing: 'border-box'
-                }}
-              >
-                <div style={{
-                  background: '#ffffff',
-                  borderRadius: 22,
-                  overflow: 'hidden',
-                  border: combo.badge === 'BÁN CHẠY' || combo.discountPercent >= 20 ? '2px solid #ea580c' : '1.5px solid #fed7aa',
-                  boxShadow: '0 8px 24px rgba(234, 88, 12, 0.08)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  height: '100%',
-                  position: 'relative'
-                }}>
-                  {/* Cover image with Badges */}
-                  <div style={{ position: 'relative', paddingTop: '62%', background: '#fff7ed', overflow: 'hidden' }}>
-                    <Link to={`/combo/${combo.id}`}>
-                      <img
-                        src={combo.image}
-                        alt={combo.name}
-                        style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                          transition: 'transform 0.35s ease'
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.06)'; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
-                        onError={(e) => { e.currentTarget.src = '/logo.png'; }}
-                      />
-                    </Link>
-
-                    <span style={{
-                      position: 'absolute',
-                      top: 10,
-                      left: 10,
-                      background: combo.badgeColor || '#ea580c',
-                      color: '#ffffff',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      padding: '3px 10px',
-                      borderRadius: 14,
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)'
-                    }}>
-                      {combo.badge}
-                    </span>
-
-                    <span style={{
-                      position: 'absolute',
-                      top: 10,
-                      right: 10,
-                      background: '#dc2626',
-                      color: '#ffffff',
-                      fontWeight: 900,
-                      fontSize: '11px',
-                      padding: '3px 8px',
-                      borderRadius: 12,
-                      boxShadow: '0 2px 6px rgba(220, 38, 38, 0.3)'
-                    }}>
-                      -{combo.discountPercent}%
-                    </span>
-                  </div>
-
-                  {/* Body Content */}
-                  <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Tag color="orange" style={{ margin: 0, fontSize: '11px', fontWeight: 700, borderRadius: 6 }}>
-                        {combo.categoryLabel}
-                      </Tag>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#f59e0b', fontWeight: 700, fontSize: '0.8rem' }}>
-                        <StarFilled />
-                        <span>{combo.rating}</span>
-                        <span style={{ color: '#a8a29e', fontWeight: 400 }}>({combo.reviewCount})</span>
-                      </div>
-                    </div>
-
-                    <Link to={`/combo/${combo.id}`} style={{ textDecoration: 'none' }}>
-                      <div style={{
-                        fontWeight: 900,
-                        fontSize: '1.1rem',
-                        color: '#1c1917',
-                        lineHeight: 1.35,
-                        marginBottom: 6,
-                        height: 44,
-                        overflow: 'hidden',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical'
-                      }}>
-                        {combo.name}
-                      </div>
-                    </Link>
-
-                    <div style={{
-                      background: '#fafaf9',
-                      borderRadius: 10,
-                      padding: '8px 10px',
-                      marginBottom: 12,
-                      border: '1px solid #f5f5f4',
-                      fontSize: '0.78rem',
-                      color: '#78716c',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      lineHeight: 1.45
-                    }}>
-                      🎁 <strong>Gồm:</strong> {combo.items?.map((it) => it.tenSanPham).join(' + ')}
-                    </div>
-
-                    {/* Price and CTA */}
-                    <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px dashed #fed7aa' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                          <span style={{ color: '#dc2626', fontWeight: 900, fontSize: '1.35rem' }}>
-                            {formatVnd(combo.comboPrice)}
-                          </span>
-                          <span style={{ color: '#a8a29e', textDecoration: 'line-through', fontSize: '0.85rem' }}>
-                            {formatVnd(combo.originalPrice)}
-                          </span>
-                        </div>
-                        <span style={{ color: '#16a34a', fontWeight: 700, fontSize: '0.78rem' }}>
-                          Tiết kiệm {formatVnd(combo.savedAmount)}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                        <Link to={`/combo/${combo.id}`} style={{ flex: 1 }}>
-                          <Button
-                            block
-                            style={{
-                              height: 40,
-                              borderRadius: 10,
-                              fontWeight: 700,
-                              borderColor: '#fed7aa',
-                              color: '#ea580c'
-                            }}
-                          >
-                            Chi tiết
-                          </Button>
-                        </Link>
-                        <Button
-                          type="primary"
-                          icon={<ShoppingCartOutlined />}
-                          loading={addingComboId === combo.id}
-                          onClick={(e) => handleQuickAddCombo(combo, e)}
-                          style={{
-                            height: 40,
-                            borderRadius: 10,
-                            fontWeight: 700,
-                            background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                            border: 'none',
-                            boxShadow: '0 3px 8px rgba(234, 88, 12, 0.3)'
-                          }}
-                          title="Thêm trọn bộ vào giỏ hàng"
-                        >
-                          Thêm giỏ
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Dots Indicators */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 22 }}>
-          {Array.from({ length: comboMaxIndex + 1 }).map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => setComboSlideIndex(idx)}
-              style={{
-                width: comboSlideIndex === idx ? 28 : 10,
-                height: 8,
-                borderRadius: 4,
-                border: 'none',
-                background: comboSlideIndex === idx ? '#ea580c' : '#fed7aa',
-                cursor: 'pointer',
-                transition: 'all 0.3s ease',
-                padding: 0
-              }}
-              aria-label={`Combo slide ${idx + 1}`}
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* 5. Món Ăn Yêu Thích & Bán Chạy Nhất (Bảo toàn 100% dữ liệu thực & 3 dòng tiêu chuẩn) */}
+      {/* 4. Món Ăn Yêu Thích & Bán Chạy Nhất (Bảo toàn 100% dữ liệu thực & 3 dòng tiêu chuẩn) */}
       <section>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 20 }}>
           <div>
@@ -1508,7 +1063,7 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 6. Vì Sao Bạn Sẽ Mê Snack Shop? (Quality Pillars) */}
+      {/* 5. Vì Sao Bạn Sẽ Mê Snack Shop? (Quality Pillars) */}
       <section style={{
         background: 'linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%)',
         borderRadius: 28,
@@ -1575,7 +1130,7 @@ export default function HomePage() {
         </Row>
       </section>
 
-      {/* 7. Đánh Giá Khách Hàng (Customer Reviews Social Proof - Real Database Data Carousel) */}
+      {/* 6. Đánh Giá Khách Hàng (Customer Reviews Social Proof - Real Database Data Carousel) */}
       <section style={{ marginBottom: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 20 }}>
           <div>

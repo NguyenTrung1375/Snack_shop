@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   AppstoreOutlined, 
   BarChartOutlined, 
@@ -12,9 +12,11 @@ import {
   LogoutOutlined,
   UserOutlined,
   AlertOutlined,
-  BellOutlined
+  BellOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined
 } from '@ant-design/icons';
-import { Layout, Menu, Typography, Space, Button, Tag, Dropdown } from 'antd';
+import { Layout, Menu, Typography, Space, Button, Tag, Dropdown, Tooltip } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../shared/auth/authStore';
 import { ROLES, roleLabels } from '../shared/constants/roles';
@@ -28,6 +30,7 @@ export default function BackOfficeLayout() {
   const { user, clearSession } = useAuthStore();
   const role = user?.vaiTro || user?.role; 
   const isManager = role === ROLES.QUAN_LY;
+  const [collapsed, setCollapsed] = useState(false);
 
   const handleLogout = () => {
     clearSession();
@@ -103,24 +106,37 @@ export default function BackOfficeLayout() {
   return (
     <Layout className="office-layout" style={{ minHeight: '100vh' }}>
       <Sider 
-        breakpoint="lg" 
-        collapsedWidth="0" 
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
+        trigger={null}
         width={240}
+        collapsedWidth={80}
         style={{ 
           background: 'linear-gradient(180deg, #2b1308 0%, #1c0b04 100%)',
-          borderRight: '1px solid #431407' 
+          borderRight: '1px solid #431407',
+          transition: 'all 0.25s ease'
         }}
       >
-        <div className="office-brand-header">
+        <div 
+          className="office-brand-header"
+          style={{
+            padding: collapsed ? '16px 8px' : '16px',
+            justifyContent: collapsed ? 'center' : 'flex-start',
+            transition: 'all 0.25s ease'
+          }}
+        >
           <img src="/logo.png" alt="Logo" className="office-brand-logo" />
-          <div className="office-brand-text">
-            <span className="office-brand-name">
-              Snack<span style={{ color: '#4ade80' }}>Shop</span>
-            </span>
-            <span className="office-brand-role">
-              {isManager ? 'Khu Vực Quản Lý' : 'Khu Vực Nhân Viên'}
-            </span>
-          </div>
+          {!collapsed && (
+            <div className="office-brand-text">
+              <span className="office-brand-name">
+                Snack<span style={{ color: '#4ade80' }}>Shop</span>
+              </span>
+              <span className="office-brand-role">
+                {isManager ? 'Khu Vực Quản Lý' : 'Khu Vực Nhân Viên'}
+              </span>
+            </div>
+          )}
         </div>
         <Menu 
           theme="dark" 
@@ -136,8 +152,26 @@ export default function BackOfficeLayout() {
       </Sider>
 
       <Layout style={{ background: '#fffaf5' }}>
-        <Header className="office-header">
-          <Space>
+        <Header className="office-header" style={{ padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Space align="center" size="middle">
+            <Tooltip title={collapsed ? "Mở rộng thanh menu" : "Thu gọn thanh menu để xem bảng to hơn"}>
+              <Button
+                type="text"
+                icon={collapsed ? <MenuUnfoldOutlined style={{ fontSize: 18, color: '#ea580c' }} /> : <MenuFoldOutlined style={{ fontSize: 18, color: '#ea580c' }} />}
+                onClick={() => setCollapsed(!collapsed)}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 8,
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              />
+            </Tooltip>
             <Typography.Title level={4} style={{ margin: 0, color: '#431407' }}>
               {isManager ? 'Trung Tâm Điều Hành Cửa Hàng' : 'Bàn Làm Việc Nhân Viên'}
             </Typography.Title>
