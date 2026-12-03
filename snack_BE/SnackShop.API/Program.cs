@@ -12,6 +12,8 @@ using SnackShop.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
 
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ExcelImportService>();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

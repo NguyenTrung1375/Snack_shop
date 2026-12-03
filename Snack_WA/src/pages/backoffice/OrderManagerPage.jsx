@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Table, 
   Button, 
@@ -81,6 +81,12 @@ export default function OrderManagerPage() {
 
   // State for Sub-form Order Detail
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const detailRequest = useRef(0);
+  const closeDetail = () => {
+    detailRequest.current++;
+    setSelectedOrder(null);
+    setLoadingDetail(false);
+  };
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const handleStatusChange = (id, currentStatus, newStatus) => {
@@ -89,9 +95,9 @@ export default function OrderManagerPage() {
       onSuccess: () => {
         message.success(newStatus === 'da_giao' ? 'Đã giao hàng và tự động xuất hóa đơn!' : 'Cập nhật trạng thái thành công');
         if (selectedOrder && selectedOrder.maDonHang === id) {
-          setSelectedOrder((prev) => prev ? ({ ...prev, trangThaiDonHang: newStatus }) : null);
+          setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiDonHang: newStatus }) : prev);
           getOrderDetail(id).then((fresh) => {
-            if (fresh) setSelectedOrder(fresh);
+            if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
           }).catch(() => {});
         }
       },
@@ -105,7 +111,7 @@ export default function OrderManagerPage() {
       onSuccess: () => {
         message.success('Cập nhật thanh toán thành công');
         if (selectedOrder && selectedOrder.maDonHang === id) {
-          setSelectedOrder((prev) => prev ? ({ ...prev, trangThaiThanhToan: status }) : null);
+          setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiThanhToan: status }) : prev);
         }
       },
       onError: () => message.error('Lỗi khi cập nhật thanh toán')
@@ -117,7 +123,7 @@ export default function OrderManagerPage() {
       onSuccess: () => {
         message.success('Đã xuất hóa đơn bán lẻ thành công!');
         getOrderDetail(id).then((fresh) => {
-          if (fresh) setSelectedOrder(fresh);
+          if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
         }).catch(() => {});
       },
       onError: (err) => message.error(err?.response?.data?.message || 'Không thể xuất hóa đơn cho đơn hàng này')
@@ -128,9 +134,9 @@ export default function OrderManagerPage() {
     cancelOrder({ id, lyDoHuy: 'Hủy theo yêu cầu của quản lý Back-Office' }, {
       onSuccess: () => {
         message.success('Đã hủy đơn hàng và hoàn trả tồn kho!');
-        setSelectedOrder((prev) => prev ? ({ ...prev, trangThaiDonHang: 'da_huy' }) : null);
+        setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiDonHang: 'da_huy' }) : prev);
         getOrderDetail(id).then((fresh) => {
-          if (fresh) setSelectedOrder(fresh);
+          if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
         }).catch(() => {});
       },
       onError: (err) => message.error(err?.response?.data?.message || 'Không thể hủy đơn hàng')
@@ -141,17 +147,18 @@ export default function OrderManagerPage() {
     if (selectedOrder?.maDonHang === record.maDonHang) {
       return;
     }
+    const request = ++detailRequest.current;
     setSelectedOrder(record);
     try {
       setLoadingDetail(true);
       const detail = await getOrderDetail(record.maDonHang);
-      if (detail) {
+      if (detail && request === detailRequest.current) {
         setSelectedOrder(detail);
       }
     } catch {
       // Use record as fallback
     } finally {
-      setLoadingDetail(false);
+      if (request === detailRequest.current) setLoadingDetail(false);
     }
   };
 
@@ -296,7 +303,7 @@ export default function OrderManagerPage() {
             ))}
           </Select>
           {selectedOrder && (
-            <Button onClick={() => setSelectedOrder(null)} icon={<CloseOutlined />}>
+            <Button onClick={closeDetail} icon={<CloseOutlined />}>
               Đóng xem chi tiết
             </Button>
           )}
@@ -400,7 +407,7 @@ export default function OrderManagerPage() {
                   <Button 
                     type="text" 
                     icon={<CloseOutlined />} 
-                    onClick={() => setSelectedOrder(null)} 
+                    onClick={closeDetail}
                     title="Đóng sub-form"
                   />
                 </Space>
@@ -442,7 +449,7 @@ export default function OrderManagerPage() {
                         <Select 
                           value={selectedOrder.trangThaiThanhToan === 'da_thanh_toan'} 
                           onChange={(val) => handlePaymentChange(selectedOrder.maDonHang, val)}
-                          disabled={selectedOrder.trangThaiDonHang === 'da_huy'}
+                          disabled={selectedOrder.trangThaiDonHang === 'da_huy' || selectedOrder.trangThaiThanhToan !== 'chua_thanh_toan'}
                           loading={isUpdatingPayment}
                           size="small"
                           style={{ width: 160 }}

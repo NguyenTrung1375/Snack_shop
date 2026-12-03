@@ -17,6 +17,12 @@ public class BaoCaoController : ControllerBase
         _baoCaoService = baoCaoService;
     }
 
+    [HttpGet("tong-quan-dieu-hanh")]
+    public async Task<IActionResult> GetTongQuanDieuHanh(CancellationToken cancellationToken)
+    {
+        return Ok(await _baoCaoService.GetTongQuanDieuHanhAsync(cancellationToken));
+    }
+
     /// <summary>Doanh thu theo tháng (lọc theo năm tùy chọn)</summary>
     [HttpGet("doanh-thu-theo-thang")]
     [ProducesResponseType(StatusCodes.Status200OK)]

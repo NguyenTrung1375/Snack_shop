@@ -103,7 +103,7 @@ public class DonHangService : IDonHangService
         try
         {
             // Thiết lập biến phiên cho trigger ghi lịch sử đơn hàng
-            await _db.Database.ExecuteSqlRawAsync($"SET @nguoi_thuc_hien = '{khachHangId}';", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {khachHangId.ToString()};", cancellationToken);
 
             var donHang = new DonHang
             {
@@ -260,7 +260,7 @@ public class DonHangService : IDonHangService
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await _db.Database.ExecuteSqlRawAsync($"SET @nguoi_thuc_hien = '{currentUserId}';", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {currentUserId.ToString()};", cancellationToken);
             donHang.TrangThaiDonHang = newStatus;
 
             if (newStatus == TrangThaiDonHang.DaGiao)
@@ -294,9 +294,18 @@ public class DonHangService : IDonHangService
         }
 
         var newStatus = ParseTrangThaiThanhToan(req.TrangThaiThanhToan);
-        donHang.TrangThaiThanhToan = newStatus;
+        if (donHang.TrangThaiThanhToan != newStatus)
+        {
+            if (newStatus != TrangThaiThanhToan.DaThanhToan)
+                throw new AppException("Chỉ có thể xác nhận thanh toán. Đơn đã thanh toán được hoàn tiền qua luồng hủy đơn.", StatusCodes.Status400BadRequest);
 
-        await _db.SaveChangesAsync(cancellationToken);
+            var changed = await _db.DonHangs
+                .Where(d => d.MaDonHang == id && d.TrangThaiDonHang != TrangThaiDonHang.DaHuy &&
+                            d.TrangThaiThanhToan == TrangThaiThanhToan.ChuaThanhToan)
+                .ExecuteUpdateAsync(set => set.SetProperty(d => d.TrangThaiThanhToan, newStatus), cancellationToken);
+            if (changed == 0)
+                throw new AppException("Trạng thái đơn không cho phép xác nhận thanh toán.", StatusCodes.Status409Conflict);
+        }
         return await GetByIdInternalAsync(id, cancellationToken);
     }
 
@@ -326,7 +335,7 @@ public class DonHangService : IDonHangService
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await _db.Database.ExecuteSqlRawAsync($"SET @nguoi_thuc_hien = '{currentUserId}';", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {currentUserId.ToString()};", cancellationToken);
             donHang.TrangThaiDonHang = TrangThaiDonHang.DaHuy;
 
             if (donHang.TrangThaiThanhToan == TrangThaiThanhToan.DaThanhToan)

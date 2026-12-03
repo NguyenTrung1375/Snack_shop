@@ -25,7 +25,6 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { useProductsQuery, useCategories } from '../../features/catalog/hooks';
 import { formatVnd } from '../../shared/utils/formatters';
-import { semanticSearchProducts } from '../../shared/utils/searchHelper';
 
 export default function ProductListPage() {
   const [params, setParams] = useSearchParams();
@@ -33,13 +32,13 @@ export default function ProductListPage() {
   const currentKeyword = params.get('q') || '';
   const currentSort = params.get('sort') || '';
   const currentPage = Number(params.get('page') || 1);
-  const hasKeyword = Boolean(currentKeyword.trim());
+
 
   const filters = {
-    keyword: undefined,
+    keyword: currentKeyword || undefined,
     maLoai: currentCategory || undefined,
-    page: hasKeyword ? 1 : currentPage,
-    pageSize: hasKeyword ? 100 : 12,
+    page: currentPage,
+    pageSize: 12,
     sapXep: currentSort || undefined,
   };
 
@@ -66,17 +65,8 @@ export default function ProductListPage() {
     setParams(clean);
   };
 
-  const rawItems = data?.items || [];
-  const items = useMemo(() => {
-    if (!hasKeyword) return rawItems;
-    const matched = semanticSearchProducts(rawItems, currentKeyword, rawCategories);
-    const start = (currentPage - 1) * 12;
-    return matched.slice(start, start + 12);
-  }, [rawItems, hasKeyword, currentKeyword, rawCategories, currentPage]);
-
-  const totalCount = hasKeyword
-    ? semanticSearchProducts(rawItems, currentKeyword, rawCategories).length
-    : (data?.totalCount || 0);
+  const items = data?.items || [];
+  const totalCount = data?.totalCount || 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
@@ -107,8 +97,9 @@ export default function ProductListPage() {
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <Input
             allowClear
+            title="Ví dụ: bánh AND cay < 30000 OR khô gà"
             defaultValue={currentKeyword}
-            placeholder="Tìm món ăn vặt..."
+            placeholder="Ví dụ: bánh AND cay < 30000 OR khô gà"
             prefix={<SearchOutlined style={{ color: '#ea580c' }} />}
             onPressEnter={(event) => update({ q: event.target.value.trim(), page: 1 })}
             style={{ width: 280, borderRadius: 10 }}
@@ -407,8 +398,8 @@ export default function ProductListPage() {
 
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 16 }}>
             <Pagination 
-              current={hasKeyword ? currentPage : (data.page || filters.page)} 
-              pageSize={hasKeyword ? 12 : (data.pageSize || filters.pageSize)} 
+              current={currentPage}
+              pageSize={filters.pageSize}
               total={totalCount} 
               showSizeChanger={false} 
               onChange={(page) => update({ page })} 

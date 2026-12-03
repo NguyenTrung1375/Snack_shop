@@ -17,6 +17,15 @@ public class BaoCaoService : IBaoCaoService
         _db = db;
     }
 
+    public Task<TongQuanDieuHanhDto> GetTongQuanDieuHanhAsync(CancellationToken cancellationToken = default)
+    {
+        return _db.Database.SqlQuery<TongQuanDieuHanhDto>($"""
+            SELECT
+                (SELECT COALESCE(SUM(tong_tien), 0) FROM don_nhap_hang) AS TongTienNhap,
+                (SELECT COALESCE(SUM(muc_luong), 0) FROM nhan_vien) AS QuyLuong
+            """).SingleAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Helper: Mở kết nối Database ADO.NET thuần túy để thực thi truy vấn SQL trực tiếp
     /// </summary>
@@ -390,7 +399,7 @@ public class BaoCaoService : IBaoCaoService
             INNER JOIN san_pham sp ON sp.ma_san_pham = ct.ma_san_pham
             {whereClause}
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
-            ORDER BY tong_so_luong_ban DESC
+            ORDER BY tong_so_luong_ban DESC, sp.ma_san_pham
             LIMIT @size OFFSET @offset;";
 
         if (tuNgay.HasValue) AddParameter(cmd, "@start", ToUtcStartOfDay(tuNgay.Value));
@@ -426,8 +435,8 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 d.ma_khach_hang,
                 COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot,''), ' ', COALESCE(u.ten,''))), ''), 
-                         d.ten_nguoi_nhan, 'Khách hàng') AS ten_khach_hang,
-                COALESCE(u.so_dien_thoai, d.sdt_nguoi_nhan) AS so_dien_thoai,
+                         MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_khach_hang,
+                COALESCE(u.so_dien_thoai, MAX(d.sdt_nguoi_nhan)) AS so_dien_thoai,
                 COUNT(DISTINCT h.ma_hoa_don) AS so_hoa_don,
                 COALESCE(SUM(h.tong_tien), 0) AS tong_chi_tieu
             FROM hoa_don h
@@ -449,8 +458,8 @@ public class BaoCaoService : IBaoCaoService
         }
 
         sql += @"
-            GROUP BY d.ma_khach_hang, u.ho_lot, u.ten, d.ten_nguoi_nhan, u.so_dien_thoai, d.sdt_nguoi_nhan
-            ORDER BY tong_chi_tieu DESC";
+            GROUP BY d.ma_khach_hang, u.ho_lot, u.ten, u.so_dien_thoai
+            ORDER BY tong_chi_tieu DESC, d.ma_khach_hang";
 
         if (top > 0)
         {
@@ -731,59 +740,32 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 nv.ma_nguoi_dung AS ma_nhan_vien,
                 COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Nhân viên') AS ten_nhan_vien,
-                QUARTER(h.ngay_xuat_hoa_don) AS quy,
-                COALESCE(SUM(h.tong_tien), 0) AS doanh_thu
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 1 THEN h.tong_tien ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 2 THEN h.tong_tien ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 3 THEN h.tong_tien ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 4 THEN h.tong_tien ELSE 0 END), 0) AS q4,
+                COALESCE(SUM(h.tong_tien), 0) AS tong_cong
             FROM nhan_vien nv
             INNER JOIN nguoi_dung u ON nv.ma_nguoi_dung = u.ma_nguoi_dung
             LEFT JOIN hoa_don h ON nv.ma_nguoi_dung = h.ma_nhan_vien AND {joinCondition}
-            GROUP BY nv.ma_nguoi_dung, u.ho_lot, u.ten, QUARTER(h.ngay_xuat_hoa_don);";
+            GROUP BY nv.ma_nguoi_dung, u.ho_lot, u.ten
+            ORDER BY tong_cong DESC, ten_nhan_vien, ma_nhan_vien;";
 
-        var tempDict = new Dictionary<string, (string Ten, decimal Q1, decimal Q2, decimal Q3, decimal Q4)>();
-
+        var rows = new List<NhanVienQuyRowDto>();
         using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            string maNv = reader.GetString(reader.GetOrdinal("ma_nhan_vien"));
-            string tenNv = reader.GetString(reader.GetOrdinal("ten_nhan_vien"));
-            int? quy = reader.IsDBNull(reader.GetOrdinal("quy")) ? null : reader.GetInt32(reader.GetOrdinal("quy"));
-            decimal rev = reader.GetDecimal(reader.GetOrdinal("doanh_thu"));
-
-            if (!tempDict.ContainsKey(maNv))
-            {
-                tempDict[maNv] = (tenNv, 0, 0, 0, 0);
-            }
-
-            if (quy.HasValue)
-            {
-                var curr = tempDict[maNv];
-                if (quy.Value == 1) curr.Q1 += rev;
-                else if (quy.Value == 2) curr.Q2 += rev;
-                else if (quy.Value == 3) curr.Q3 += rev;
-                else if (quy.Value == 4) curr.Q4 += rev;
-                tempDict[maNv] = curr;
-            }
-        }
-
-        var rows = new List<NhanVienQuyRowDto>();
-        foreach (var kvp in tempDict)
-        {
-            decimal total = kvp.Value.Q1 + kvp.Value.Q2 + kvp.Value.Q3 + kvp.Value.Q4;
             rows.Add(new NhanVienQuyRowDto
             {
-                MaNhanVien = Guid.TryParse(kvp.Key, out var g) ? g : null,
-                TenNhanVien = kvp.Value.Ten,
-                Q1 = kvp.Value.Q1,
-                Q2 = kvp.Value.Q2,
-                Q3 = kvp.Value.Q3,
-                Q4 = kvp.Value.Q4,
-                TongCong = total
+                MaNhanVien = reader.GetGuid(reader.GetOrdinal("ma_nhan_vien")),
+                TenNhanVien = reader.GetString(reader.GetOrdinal("ten_nhan_vien")),
+                MaDinhDanh = $"NV{rows.Count + 1:D2}",
+                Q1 = reader.GetDecimal(reader.GetOrdinal("q1")),
+                Q2 = reader.GetDecimal(reader.GetOrdinal("q2")),
+                Q3 = reader.GetDecimal(reader.GetOrdinal("q3")),
+                Q4 = reader.GetDecimal(reader.GetOrdinal("q4")),
+                TongCong = reader.GetDecimal(reader.GetOrdinal("tong_cong"))
             });
-        }
-
-        rows = rows.OrderByDescending(r => r.TongCong).ThenBy(r => r.TenNhanVien).ToList();
-        for (int i = 0; i < rows.Count; i++)
-        {
-            rows[i].MaDinhDanh = $"NV{(i + 1):D2}";
         }
 
         var tcRow = new NhanVienQuyRowDto
@@ -813,18 +795,17 @@ public class BaoCaoService : IBaoCaoService
     // =========================================================================
     public Task<ThongKeDoiTuongTheoNamDto> GetDoanhThuTheoKhachHangAsync(List<int>? danhSachNam = null, CancellationToken cancellationToken = default)
     {
-        // SQL: Gom theo đúng ID khách hàng (d.ma_khach_hang) và lấy tên mới nhất
         const string sql = @"
             SELECT 
                 d.ma_khach_hang,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), d.ten_nguoi_nhan, 'Khách hàng') AS ten_khach_hang,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_khach_hang,
                 YEAR(h.ngay_xuat_hoa_don) AS nam,
                 COALESCE(SUM(h.tong_tien), 0) AS doanh_thu
             FROM hoa_don h
             INNER JOIN don_hang d ON h.ma_don_hang = d.ma_don_hang
             LEFT JOIN khach_hang k ON d.ma_khach_hang = k.ma_nguoi_dung
             LEFT JOIN nguoi_dung u ON k.ma_nguoi_dung = u.ma_nguoi_dung
-            GROUP BY d.ma_khach_hang, u.ho_lot, u.ten, d.ten_nguoi_nhan, YEAR(h.ngay_xuat_hoa_don);";
+            GROUP BY d.ma_khach_hang, u.ho_lot, u.ten, YEAR(h.ngay_xuat_hoa_don);";
 
         return GetDoanhThuTheoDoiTuongAsync(sql, "ma_khach_hang", "ten_khach_hang", "KH", "khach_hang", danhSachNam, cancellationToken);
     }
@@ -838,8 +819,7 @@ public class BaoCaoService : IBaoCaoService
         List<int>? danhSachNam,
         CancellationToken cancellationToken)
     {
-        var years = danhSachNam is { Count: > 0 } ? danhSachNam : new List<int> { 2024, 2025, 2026 };
-        years.Sort();
+        var years = danhSachNam is { Count: > 0 } ? danhSachNam.Distinct().Order().ToList() : Enumerable.Range(DateTime.Today.Year - 2, 3).ToList();
 
         var conn = await GetOpenConnectionAsync(cancellationToken);
         using var cmd = conn.CreateCommand();
@@ -927,61 +907,37 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 sp.ma_san_pham,
                 sp.ten_san_pham,
-                QUARTER(h.ngay_xuat_hoa_don) AS quy,
-                COALESCE(SUM(ct.thanh_tien), 0) AS doanh_thu
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 1 THEN ct.thanh_tien ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 2 THEN ct.thanh_tien ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 3 THEN ct.thanh_tien ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 4 THEN ct.thanh_tien ELSE 0 END), 0) AS q4,
+                COALESCE(SUM(ct.thanh_tien), 0) AS tong_cong
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang d ON ct.ma_don_hang = d.ma_don_hang
             INNER JOIN hoa_don h ON d.ma_don_hang = h.ma_don_hang
             INNER JOIN san_pham sp ON ct.ma_san_pham = sp.ma_san_pham
             WHERE YEAR(h.ngay_xuat_hoa_don) = @nam
-            GROUP BY sp.ma_san_pham, sp.ten_san_pham, QUARTER(h.ngay_xuat_hoa_don)
-            ORDER BY sp.ten_san_pham ASC;";
+            GROUP BY sp.ma_san_pham, sp.ten_san_pham
+            ORDER BY tong_cong DESC, sp.ten_san_pham, sp.ma_san_pham;";
 
         AddParameter(cmd, "@nam", nam);
 
-        var tempDict = new Dictionary<string, (string Ten, decimal Q1, decimal Q2, decimal Q3, decimal Q4)>();
-
+        var rows = new List<SanPhamQuyRowDto>();
         using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            string maSp = reader.GetString(reader.GetOrdinal("ma_san_pham"));
-            string tenSp = reader.GetString(reader.GetOrdinal("ten_san_pham"));
-            int quy = reader.GetInt32(reader.GetOrdinal("quy"));
-            decimal rev = reader.GetDecimal(reader.GetOrdinal("doanh_thu"));
-
-            if (!tempDict.ContainsKey(maSp))
-            {
-                tempDict[maSp] = (tenSp, 0, 0, 0, 0);
-            }
-
-            var curr = tempDict[maSp];
-            if (quy == 1) curr.Q1 = rev;
-            else if (quy == 2) curr.Q2 = rev;
-            else if (quy == 3) curr.Q3 = rev;
-            else if (quy == 4) curr.Q4 = rev;
-            tempDict[maSp] = curr;
-        }
-
-        var rows = new List<SanPhamQuyRowDto>();
-        foreach (var kvp in tempDict)
-        {
-            decimal total = kvp.Value.Q1 + kvp.Value.Q2 + kvp.Value.Q3 + kvp.Value.Q4;
             rows.Add(new SanPhamQuyRowDto
             {
-                MaSanPham = Guid.Parse(kvp.Key),
-                TenSanPham = kvp.Value.Ten,
-                Q1 = kvp.Value.Q1,
-                Q2 = kvp.Value.Q2,
-                Q3 = kvp.Value.Q3,
-                Q4 = kvp.Value.Q4,
-                TongCong = total
+                MaSanPham = reader.GetGuid(reader.GetOrdinal("ma_san_pham")),
+                TenSanPham = reader.GetString(reader.GetOrdinal("ten_san_pham")),
+                Q1 = reader.GetDecimal(reader.GetOrdinal("q1")),
+                Q2 = reader.GetDecimal(reader.GetOrdinal("q2")),
+                Q3 = reader.GetDecimal(reader.GetOrdinal("q3")),
+                Q4 = reader.GetDecimal(reader.GetOrdinal("q4")),
+                TongCong = reader.GetDecimal(reader.GetOrdinal("tong_cong"))
             });
         }
 
-        // Sắp xếp món có doanh thu cao lên trước
-        rows = rows.OrderByDescending(r => r.TongCong).ToList();
-
-        // Dòng Tổng cộng toàn bộ (TC)
         var tcRow = new SanPhamQuyRowDto
         {
             MaSanPham = null,

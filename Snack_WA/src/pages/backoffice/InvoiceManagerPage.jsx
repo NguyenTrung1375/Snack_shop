@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Typography, 
   Card, 
@@ -32,6 +32,12 @@ export default function InvoiceManagerPage() {
   const [params, setParams] = useState({ page: 1, pageSize: 20, search: '' });
   const [searchInput, setSearchInput] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const detailRequest = useRef(0);
+  const closeDetail = () => {
+    detailRequest.current++;
+    setSelectedInvoice(null);
+    setLoadingDetail(false);
+  };
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const { data, isLoading } = useInvoices(params);
@@ -50,20 +56,21 @@ export default function InvoiceManagerPage() {
     if (selectedInvoice?.maHoaDon === invoice.maHoaDon) {
       return;
     }
+    const request = ++detailRequest.current;
     setSelectedInvoice(invoice);
     try {
       setLoadingDetail(true);
       const invoiceId = invoice.soHoaDon || invoice.maHoaDon;
       if (invoiceId) {
         const detail = await getInvoice(invoiceId);
-        if (detail) {
+        if (detail && request === detailRequest.current) {
           setSelectedInvoice(detail);
         }
       }
     } catch {
       // Use invoice as fallback
     } finally {
-      setLoadingDetail(false);
+      if (request === detailRequest.current) setLoadingDetail(false);
     }
   };
 
@@ -389,7 +396,7 @@ export default function InvoiceManagerPage() {
             </Button>
           )}
           {selectedInvoice && (
-            <Button onClick={() => setSelectedInvoice(null)} icon={<CloseOutlined />}>
+            <Button onClick={closeDetail} icon={<CloseOutlined />}>
               Đóng xem chi tiết
             </Button>
           )}
@@ -491,7 +498,7 @@ export default function InvoiceManagerPage() {
                   <Button 
                     type="text" 
                     icon={<CloseOutlined />} 
-                    onClick={() => setSelectedInvoice(null)} 
+                    onClick={closeDetail}
                     title="Đóng sub-form"
                   />
                 </Space>

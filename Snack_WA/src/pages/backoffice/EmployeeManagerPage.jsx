@@ -1,3 +1,4 @@
+import ExcelImport from '../../shared/ExcelImport';
 import React, { useState, useMemo } from 'react';
 import { 
   Table, 
@@ -468,7 +469,8 @@ export default function EmployeeManagerPage() {
           </Text>
         </div>
 
-        <Table
+        <ExcelImport kind="employees" />
+      <Table
           columns={columns}
           dataSource={filteredEmployees}
           rowKey={(record) => record.maNguoiDung || record.id}

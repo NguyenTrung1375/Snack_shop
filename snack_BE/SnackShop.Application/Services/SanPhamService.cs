@@ -32,8 +32,37 @@ public class SanPhamService : ISanPhamService
         // 1. Filter by keyword
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
-            var kw = request.Keyword.Trim();
-            query = query.Where(s => s.TenSanPham.Contains(kw) || (s.MoTa != null && s.MoTa.Contains(kw)));
+            var alternatives = System.Text.RegularExpressions.Regex.Split(
+                request.Keyword.Trim(), @"\s+OR\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            IQueryable<Guid>? matches = null;
+            foreach (var alternative in alternatives)
+            {
+                var group = _db.SanPhams.AsQueryable();
+                var terms = System.Text.RegularExpressions.Regex.Split(alternative, @"\s+AND\s+",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                foreach (var term in terms)
+                {
+                    var price = System.Text.RegularExpressions.Regex.Match(term, @"([<>])\s*(\d+(?:[.]\d+)?)\s*$");
+                    var words = term.Trim();
+                    if (price.Success)
+                    {
+                        if (!decimal.TryParse(price.Groups[2].Value, System.Globalization.NumberStyles.AllowDecimalPoint,
+                                System.Globalization.CultureInfo.InvariantCulture, out var limit))
+                            throw new AppException("Giá tìm kiếm không hợp lệ.", StatusCodes.Status400BadRequest);
+                        group = price.Groups[1].Value == "<"
+                            ? group.Where(p => p.GiaBan < limit)
+                            : group.Where(p => p.GiaBan > limit);
+                        words = term[..price.Index].Trim();
+                    }
+                    if (words.Length > 0)
+                        group = group.Where(p => p.TenSanPham.Contains(words) ||
+                            (p.MoTa != null && p.MoTa.Contains(words)) || p.LoaiSanPham.TenLoaiSanPham.Contains(words));
+                }
+                var ids = group.Select(p => p.MaSanPham);
+                matches = matches == null ? ids : matches.Union(ids);
+            }
+            if (matches != null)
+                query = query.Where(p => matches.Contains(p.MaSanPham));
         }
 
         // 2. Filter by category (including children)

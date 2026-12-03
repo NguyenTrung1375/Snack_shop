@@ -1,3 +1,4 @@
+import QuarterlySales from './QuarterlySales';
 import React, { useState, useMemo } from 'react';
 import { 
   Typography, 
@@ -939,6 +940,7 @@ export default function ReportManagerPage() {
       </Card>
 
       {/* ======================================================== */}
+      <QuarterlySales year={currentYear} />
       {/* PHẦN DƯỚI: 4 TAB BÁO CÁO CHI TIẾT (MỖI TAB ĐỀU CÓ BIỂU ĐỒ) */}
       {/* ======================================================== */}
       <Card bordered={false} style={{ borderRadius: 16, boxShadow: '0 4px 16px rgba(124, 45, 18, 0.04)' }}>

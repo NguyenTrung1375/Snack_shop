@@ -161,7 +161,8 @@ public class NguoiDungService : INguoiDungService
             NgayCapNhat = DateTime.Now
         };
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = _db.Database.CurrentTransaction == null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
             _db.NguoiDungs.Add(nguoiDung);
@@ -193,11 +194,11 @@ public class NguoiDungService : INguoiDungService
             }
 
             await _db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction != null) await transaction.RollbackAsync(cancellationToken);
             throw;
         }
 

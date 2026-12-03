@@ -67,15 +67,24 @@ public class NguoiThucHienInterceptor : DbCommandInterceptor
             || trimmed.StartsWith("UPDATE don_hang", StringComparison.OrdinalIgnoreCase);
     }
 
+    private void ConfigureSessionVariable(DbCommand setCmd, DbCommand command)
+    {
+        setCmd.Transaction = command.Transaction;
+        setCmd.CommandText = "SET @nguoi_thuc_hien = @actorId;";
+        var actorId = setCmd.CreateParameter();
+        actorId.ParameterName = "@actorId";
+        actorId.DbType = System.Data.DbType.String;
+        actorId.Value = (object?)_currentUser.Id?.ToString() ?? DBNull.Value;
+        setCmd.Parameters.Add(actorId);
+    }
+
     private void SetSessionVariable(DbCommand command)
     {
         if (command.Connection == null || !IsDonHangCommand(command.CommandText))
             return;
 
         using var setCmd = command.Connection.CreateCommand();
-        setCmd.Transaction = command.Transaction;
-        var userId = _currentUser.Id;
-        setCmd.CommandText = $"SET @nguoi_thuc_hien = {(userId.HasValue ? $"'{userId.Value}'" : "NULL")};";
+        ConfigureSessionVariable(setCmd, command);
         setCmd.ExecuteNonQuery();
     }
 
@@ -85,9 +94,7 @@ public class NguoiThucHienInterceptor : DbCommandInterceptor
             return;
 
         await using var setCmd = command.Connection.CreateCommand();
-        setCmd.Transaction = command.Transaction;
-        var userId = _currentUser.Id;
-        setCmd.CommandText = $"SET @nguoi_thuc_hien = {(userId.HasValue ? $"'{userId.Value}'" : "NULL")};";
+        ConfigureSessionVariable(setCmd, command);
         await setCmd.ExecuteNonQueryAsync(cancellationToken);
     }
 }

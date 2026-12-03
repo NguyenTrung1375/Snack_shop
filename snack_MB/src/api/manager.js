@@ -193,6 +193,11 @@ export const getLowStockReport = async (page = 1, pageSize = 20) => {
 /**
  * 9. BÁO CÁO THỐNG KÊ (Reports)
  */
+export const getDashboardTotals = async () => {
+  const response = await apiClient.get('/bao-cao/tong-quan-dieu-hanh');
+  return response.data;
+};
+
 export const getMonthlyRevenueReport = async (nam) => {
   const params = nam ? { nam } : undefined;
   const response = await apiClient.get('/bao-cao/doanh-thu-theo-thang', { params });

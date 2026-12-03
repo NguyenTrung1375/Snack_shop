@@ -1,3 +1,4 @@
+import ExcelImport from '../../shared/ExcelImport';
 import React, { useState } from 'react';
 import { Table, Button, Input, InputNumber, DatePicker, Select, Space, Tag, Popconfirm, message, Modal, Form, Switch } from 'antd';
 import { Link } from 'react-router-dom';
@@ -164,6 +165,7 @@ export default function UserListPage() {
           Tạo tài khoản
         </Button>
       </Space>
+      <ExcelImport kind="customers" />
       <Table
         columns={columns}
         dataSource={data?.items || []}

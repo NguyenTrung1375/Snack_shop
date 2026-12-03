@@ -5,6 +5,7 @@ namespace SnackShop.Application.Interfaces;
 
 public interface IBaoCaoService
 {
+    Task<TongQuanDieuHanhDto> GetTongQuanDieuHanhAsync(CancellationToken cancellationToken = default);
     Task<List<DoanhThuTheoThangDto>> GetDoanhThuTheoThangAsync(int? nam, CancellationToken cancellationToken = default);
     Task<ThuChiTheoThangDto> GetThuChiTheoThangAsync(int? nam = null, DateTime? tuNgay = null, DateTime? denNgay = null, CancellationToken cancellationToken = default);
     Task<PagedResult<SanPhamBanChayDto>> GetSanPhamBanChayAsync(DateTime? tuNgay = null, DateTime? denNgay = null, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);

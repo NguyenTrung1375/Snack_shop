@@ -417,13 +417,13 @@ export default function PromotionManagerPage() {
         <Space size="small">
           <Button 
             type="text" 
-            icon={<EyeOutlined />} 
+            title="Xem chi tiết" aria-label="Xem chi tiết" icon={<EyeOutlined />}
             onClick={() => handleViewDetail(record)}
             style={{ color: '#ea580c' }}
           />
           <Button 
             type="text" 
-            icon={<EditOutlined />} 
+            title="Chỉnh sửa" aria-label="Chỉnh sửa" icon={<EditOutlined />}
             onClick={() => handleOpenModal(record)} 
             style={{ color: '#2563eb' }}
           />
@@ -434,7 +434,7 @@ export default function PromotionManagerPage() {
             cancelText="Hủy"
             okButtonProps={{ danger: true }}
           >
-            <Button type="text" danger icon={<DeleteOutlined />} loading={isDeleting} />
+            <Button type="text" danger title="Xóa" aria-label="Xóa" icon={<DeleteOutlined />} loading={isDeleting} />
           </Popconfirm>
         </Space>
       ),
@@ -565,8 +565,11 @@ export default function PromotionManagerPage() {
           </Text>
         </div>
 
+        <Row gutter={[16, 16]}>
+          <Col xs={24} xl={isDetailModalOpen ? 13 : 24}>
         {/* Table */}
         <Table 
+          scroll={{ x: 720 }}
           columns={columns} 
           dataSource={rawPromos} 
           rowKey="maCtkm"
@@ -581,6 +584,114 @@ export default function PromotionManagerPage() {
             pageSizeOptions: ['10', '20', '50']
           }}
         />
+          </Col>
+          {isDetailModalOpen && <Col xs={24} xl={11}>
+      <Card title={`Chi tiết khuyến mãi: ${selectedPromoDetail?.tenKm}`}
+        extra={<Button onClick={() => setIsDetailModalOpen(false)}>Đóng chi tiết</Button>}>
+        {selectedPromoDetail && (
+          <div>
+            <Row gutter={[16, 12]} style={{ marginBottom: 16, background: '#fafafa', padding: 16, borderRadius: 8 }}>
+              <Col span={12}>
+                <Text type="secondary">Phân loại:</Text>{' '}
+                <Text strong>
+                  {selectedPromoDetail.loaiKhuyenMai === 'voucher' && 'Mã Voucher'}
+                  {selectedPromoDetail.loaiKhuyenMai === 'hoa_don' && 'Khuyến mãi theo hóa đơn'}
+                  {selectedPromoDetail.loaiKhuyenMai === 'san_pham' && 'Khuyến mãi theo sản phẩm'}
+                </Text>
+              </Col>
+              <Col span={12}>
+                <Text type="secondary">Trạng thái:</Text>{' '}
+                <Text strong>{selectedPromoDetail.trangThai}</Text>
+              </Col>
+              <Col span={12}>
+                <Text type="secondary">Thời gian bắt đầu:</Text>{' '}
+                <Text>{dayjs(selectedPromoDetail.ngayBatDau).format('DD/MM/YYYY HH:mm')}</Text>
+              </Col>
+              <Col span={12}>
+                <Text type="secondary">Thời gian kết thúc:</Text>{' '}
+                <Text>{dayjs(selectedPromoDetail.ngayKetThuc).format('DD/MM/YYYY HH:mm')}</Text>
+              </Col>
+            </Row>
+
+            {/* If Voucher */}
+            {selectedPromoDetail.khuyenMaiTheoVoucher && (
+              <Card title="Chi tiết Voucher" size="small" style={{ marginBottom: 16 }}>
+                <Row gutter={[16, 8]}>
+                  <Col span={12}>
+                    Mã code: <Tag color="volcano" style={{ fontWeight: 800 }}>{selectedPromoDetail.khuyenMaiTheoVoucher.maCode}</Tag>
+                  </Col>
+                  <Col span={12}>
+                    Mức giảm: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giaTriGiam} {selectedPromoDetail.khuyenMaiTheoVoucher.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}</b>
+                  </Col>
+                  <Col span={12}>
+                    Đơn tối thiểu: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giaTriDonToiThieu?.toLocaleString()} đ</b>
+                  </Col>
+                  <Col span={12}>
+                    Giảm tối đa: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giamToiDa ? `${selectedPromoDetail.khuyenMaiTheoVoucher.giamToiDa.toLocaleString()} đ` : 'Không giới hạn'}</b>
+                  </Col>
+                  <Col span={12}>
+                    Đã sử dụng: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.soLuotDaDung} / {selectedPromoDetail.khuyenMaiTheoVoucher.gioiHanSuDung || '∞'} lượt</b>
+                  </Col>
+                  <Col span={12}>
+                    Giới hạn mỗi khách: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.gioiHanMoiKhach || 'Không giới hạn'}</b>
+                  </Col>
+                </Row>
+              </Card>
+            )}
+
+            {/* If Hoa Don */}
+            {selectedPromoDetail.khuyenMaiTheoHoaDon && (
+              <Card title="Chi tiết Khuyến mãi Hóa Đơn" size="small" style={{ marginBottom: 16 }}>
+                <Row gutter={[16, 8]}>
+                  <Col span={12}>
+                    Đơn hàng tối thiểu: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giaTriDonToiThieu?.toLocaleString()} đ</b>
+                  </Col>
+                  <Col span={12}>
+                    Mức giảm: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giaTriGiam} {selectedPromoDetail.khuyenMaiTheoHoaDon.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}</b>
+                  </Col>
+                  <Col span={12}>
+                    Giảm tối đa: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giamToiDa ? `${selectedPromoDetail.khuyenMaiTheoHoaDon.giamToiDa.toLocaleString()} đ` : 'Không giới hạn'}</b>
+                  </Col>
+                </Row>
+              </Card>
+            )}
+
+            {/* If San Pham */}
+            {selectedPromoDetail.khuyenMaiTheoSanPhams?.length > 0 && (
+              <Card title="Danh sách Món ăn vặt áp dụng" size="small">
+                <Table
+                  dataSource={selectedPromoDetail.khuyenMaiTheoSanPhams}
+                  rowKey="maSanPham"
+                  pagination={false}
+                  size="small"
+                  columns={[
+                    { title: 'Tên món', dataIndex: 'tenSanPham', key: 'tenSanPham' },
+                    {
+                      title: 'Giá gốc',
+                      dataIndex: 'giaBan',
+                      key: 'giaBan',
+                      render: val => `${val?.toLocaleString()} đ`
+                    },
+                    {
+                      title: 'Mức giảm',
+                      key: 'giam',
+                      render: (_, r) => `${r.giaTriGiam} ${r.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}`
+                    },
+                    {
+                      title: 'Giá sau giảm',
+                      dataIndex: 'giaSauGiam',
+                      key: 'giaSauGiam',
+                      render: val => <Text strong style={{ color: '#ea580c' }}>{val?.toLocaleString()} đ</Text>
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+          </div>
+        )}
+      </Card>
+          </Col>}
+        </Row>
       </Card>
 
       {/* Modal Tạo / Sửa Khuyến Mãi */}
@@ -926,7 +1037,7 @@ export default function PromotionManagerPage() {
                               <Button 
                                 type="text" 
                                 danger 
-                                icon={<DeleteOutlined />} 
+                                title="Xóa" aria-label="Xóa" icon={<DeleteOutlined />}
                                 disabled={fields.length === 1}
                                 onClick={() => remove(name)}
                               />
@@ -953,125 +1064,7 @@ export default function PromotionManagerPage() {
         </Form>
       </Modal>
 
-      {/* Modal Xem Chi Tiết Khuyến Mãi */}
-      <Modal
-        title={
-          <Space>
-            <GiftOutlined style={{ color: '#ea580c' }} />
-            <span>Chi tiết Khuyến mãi: {selectedPromoDetail?.tenKm}</span>
-          </Space>
-        }
-        open={isDetailModalOpen}
-        onCancel={() => setIsDetailModalOpen(false)}
-        footer={[
-          <Button key="close" type="primary" onClick={() => setIsDetailModalOpen(false)} style={{ background: '#ea580c', borderColor: '#ea580c' }}>
-            Đóng
-          </Button>
-        ]}
-        width={750}
-      >
-        {selectedPromoDetail && (
-          <div>
-            <Row gutter={[16, 12]} style={{ marginBottom: 16, background: '#fafafa', padding: 16, borderRadius: 8 }}>
-              <Col span={12}>
-                <Text type="secondary">Phân loại:</Text>{' '}
-                <Text strong>
-                  {selectedPromoDetail.loaiKhuyenMai === 'voucher' && 'Mã Voucher'}
-                  {selectedPromoDetail.loaiKhuyenMai === 'hoa_don' && 'Khuyến mãi theo hóa đơn'}
-                  {selectedPromoDetail.loaiKhuyenMai === 'san_pham' && 'Khuyến mãi theo sản phẩm'}
-                </Text>
-              </Col>
-              <Col span={12}>
-                <Text type="secondary">Trạng thái:</Text>{' '}
-                <Text strong>{selectedPromoDetail.trangThai}</Text>
-              </Col>
-              <Col span={12}>
-                <Text type="secondary">Thời gian bắt đầu:</Text>{' '}
-                <Text>{dayjs(selectedPromoDetail.ngayBatDau).format('DD/MM/YYYY HH:mm')}</Text>
-              </Col>
-              <Col span={12}>
-                <Text type="secondary">Thời gian kết thúc:</Text>{' '}
-                <Text>{dayjs(selectedPromoDetail.ngayKetThuc).format('DD/MM/YYYY HH:mm')}</Text>
-              </Col>
-            </Row>
 
-            {/* If Voucher */}
-            {selectedPromoDetail.khuyenMaiTheoVoucher && (
-              <Card title="Chi tiết Voucher" size="small" style={{ marginBottom: 16 }}>
-                <Row gutter={[16, 8]}>
-                  <Col span={12}>
-                    Mã code: <Tag color="volcano" style={{ fontWeight: 800 }}>{selectedPromoDetail.khuyenMaiTheoVoucher.maCode}</Tag>
-                  </Col>
-                  <Col span={12}>
-                    Mức giảm: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giaTriGiam} {selectedPromoDetail.khuyenMaiTheoVoucher.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}</b>
-                  </Col>
-                  <Col span={12}>
-                    Đơn tối thiểu: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giaTriDonToiThieu?.toLocaleString()} đ</b>
-                  </Col>
-                  <Col span={12}>
-                    Giảm tối đa: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.giamToiDa ? `${selectedPromoDetail.khuyenMaiTheoVoucher.giamToiDa.toLocaleString()} đ` : 'Không giới hạn'}</b>
-                  </Col>
-                  <Col span={12}>
-                    Đã sử dụng: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.soLuotDaDung} / {selectedPromoDetail.khuyenMaiTheoVoucher.gioiHanSuDung || '∞'} lượt</b>
-                  </Col>
-                  <Col span={12}>
-                    Giới hạn mỗi khách: <b>{selectedPromoDetail.khuyenMaiTheoVoucher.gioiHanMoiKhach || 'Không giới hạn'}</b>
-                  </Col>
-                </Row>
-              </Card>
-            )}
-
-            {/* If Hoa Don */}
-            {selectedPromoDetail.khuyenMaiTheoHoaDon && (
-              <Card title="Chi tiết Khuyến mãi Hóa Đơn" size="small" style={{ marginBottom: 16 }}>
-                <Row gutter={[16, 8]}>
-                  <Col span={12}>
-                    Đơn hàng tối thiểu: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giaTriDonToiThieu?.toLocaleString()} đ</b>
-                  </Col>
-                  <Col span={12}>
-                    Mức giảm: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giaTriGiam} {selectedPromoDetail.khuyenMaiTheoHoaDon.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}</b>
-                  </Col>
-                  <Col span={12}>
-                    Giảm tối đa: <b>{selectedPromoDetail.khuyenMaiTheoHoaDon.giamToiDa ? `${selectedPromoDetail.khuyenMaiTheoHoaDon.giamToiDa.toLocaleString()} đ` : 'Không giới hạn'}</b>
-                  </Col>
-                </Row>
-              </Card>
-            )}
-
-            {/* If San Pham */}
-            {selectedPromoDetail.khuyenMaiTheoSanPhams?.length > 0 && (
-              <Card title="Danh sách Món ăn vặt áp dụng" size="small">
-                <Table
-                  dataSource={selectedPromoDetail.khuyenMaiTheoSanPhams}
-                  rowKey="maSanPham"
-                  pagination={false}
-                  size="small"
-                  columns={[
-                    { title: 'Tên món', dataIndex: 'tenSanPham', key: 'tenSanPham' },
-                    { 
-                      title: 'Giá gốc', 
-                      dataIndex: 'giaBan', 
-                      key: 'giaBan',
-                      render: val => `${val?.toLocaleString()} đ`
-                    },
-                    { 
-                      title: 'Mức giảm', 
-                      key: 'giam',
-                      render: (_, r) => `${r.giaTriGiam} ${r.loaiGiamGia === 'phan_tram' ? '%' : 'đ'}`
-                    },
-                    { 
-                      title: 'Giá sau giảm', 
-                      dataIndex: 'giaSauGiam', 
-                      key: 'giaSauGiam',
-                      render: val => <Text strong style={{ color: '#ea580c' }}>{val?.toLocaleString()} đ</Text>
-                    },
-                  ]}
-                />
-              </Card>
-            )}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

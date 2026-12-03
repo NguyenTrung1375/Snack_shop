@@ -1,3 +1,4 @@
+import ExcelImport from '../../shared/ExcelImport';
 import React, { useState, useMemo } from 'react';
 import { 
   Table, 
@@ -348,7 +349,8 @@ export default function ProductManagerPage() {
           />
         </div>
 
-        <Table
+        <ExcelImport kind="products" />
+      <Table
           columns={columns}
           dataSource={data?.items || []}
           rowKey="maSanPham"

@@ -20,6 +20,7 @@ import ManagerModuleDetailModal from '../components/ManagerModuleDetailModal';
 import {
   getOrders,
   getMonthlyRevenueReport,
+  getDashboardTotals,
   getTopProductsReport,
   getLowStockReport,
   getImportOrders,
@@ -40,7 +41,7 @@ export default function ManagerDashboardScreen({ navigation }) {
   const [revenueData, setRevenueData] = useState(null);
   const [topProducts, setTopProducts] = useState([]);
   const [lowStockCount, setLowStockCount] = useState(0);
-  const [importTotal, setImportTotal] = useState(0);
+  const [dashboardTotals, setDashboardTotals] = useState(null);
   const [importCount, setImportCount] = useState(0);
   const [suppliersCount, setSuppliersCount] = useState(0);
   const [employeesCount, setEmployeesCount] = useState(0);
@@ -60,17 +61,21 @@ export default function ManagerDashboardScreen({ navigation }) {
     try {
       if (isRefresh) setRefreshing(true);
 
-      const [ordersRes, revRes, topRes, lowStockRes, importRes, supRes, empRes, promoRes] = await Promise.allSettled([
+      const [ordersRes, revRes, topRes, lowStockRes, importRes, supRes, empRes, promoRes, totalsRes] = await Promise.allSettled([
         getOrders({ trangThaiDonHang: 'cho_xac_nhan', pageSize: 1 }),
         getMonthlyRevenueReport(),
         getTopProductsReport(1, 5),
         getLowStockReport(1, 10),
-        getImportOrders(1, 10),
+        getImportOrders(1, 1),
         getSuppliers(1, 10),
-        getEmployees(1, 10),
+        getEmployees(1, 3),
         getPromotions(),
+        getDashboardTotals(),
       ]);
 
+      if (totalsRes.status === 'fulfilled') {
+        setDashboardTotals(totalsRes.value);
+      }
       if (revRes.status === 'fulfilled' && revRes.value) {
         setRevenueData(revRes.value);
       }
@@ -86,8 +91,6 @@ export default function ManagerDashboardScreen({ navigation }) {
         const items = importRes.value?.items || (Array.isArray(importRes.value) ? importRes.value : []);
         setImportCount(importRes.value?.totalCount || items.length || 0);
         setLatestImport(items[0] || null);
-        const total = items.reduce((sum, item) => sum + (Number(item.tongTien) || 0), 0);
-        setImportTotal(total);
       }
       if (supRes.status === 'fulfilled' && supRes.value) {
         const items = supRes.value?.items || (Array.isArray(supRes.value) ? supRes.value : []);
@@ -161,8 +164,6 @@ export default function ManagerDashboardScreen({ navigation }) {
   const bestSellerItem = Array.isArray(topProducts) && topProducts.length > 0 ? topProducts[0] : null;
   const bestSellerName = bestSellerItem?.tenSanPham || 'Đang cập nhật';
   const bestSellerSoldText = bestSellerItem?.tongSoLuongBan != null ? `🔥 ${bestSellerItem.tongSoLuongBan} phần` : '0 phần';
-
-  const totalPayroll = employeesList.reduce((sum, e) => sum + (Number(e.mucLuong) || 0), 0);
 
   return (
     <View style={styles.container}>
@@ -339,7 +340,7 @@ export default function ManagerDashboardScreen({ navigation }) {
               </View>
               <Text style={styles.kpiLabel}>NHÂN SỰ & LƯƠNG</Text>
               <Text style={styles.kpiValue}>{employeesCount} <Text style={styles.kpiUnit}>nhân sự</Text></Text>
-              <Text style={styles.kpiSubtext}>💰 Quỹ: {formatVnd(totalPayroll)} ➔</Text>
+              <Text style={styles.kpiSubtext}>💰 Quỹ: {dashboardTotals ? formatVnd(dashboardTotals.quyLuong) : '—'} ➔</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -579,7 +580,7 @@ export default function ManagerDashboardScreen({ navigation }) {
                 </View>
               </View>
               <Text style={styles.moduleTitle}>Đơn Nhập Hàng</Text>
-              <Text style={styles.moduleDesc}>{formatVnd(importTotal)} tổng nhập</Text>
+              <Text style={styles.moduleDesc}>{dashboardTotals ? formatVnd(dashboardTotals.tongTienNhap) : '—'} tổng nhập</Text>
             </TouchableOpacity>
 
             {/* 8. Cảnh báo kho */}
