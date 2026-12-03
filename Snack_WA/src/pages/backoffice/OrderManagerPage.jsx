@@ -609,13 +609,13 @@ export default function OrderManagerPage() {
                       <Title level={5} style={{ marginBottom: 10, color: '#431407' }}>⏱️ Lịch sử xử lý đơn hàng</Title>
                       <Timeline
                         items={selectedOrder.lichSus.map((hist) => ({
-                          color: hist.trangThaiMoi === 'da_giao' ? 'green' : hist.trangThaiMoi === 'da_huy' ? 'red' : 'blue',
+                          color: hist.trangThai === 'da_giao' ? 'green' : hist.trangThai === 'da_huy' ? 'red' : 'blue',
                           children: (
                             <div>
-                              <Text strong>{statusLabels[hist.trangThaiMoi] || hist.trangThaiMoi}</Text>
+                              <Text strong>{statusLabels[hist.trangThai] || hist.trangThai}</Text>
                               {hist.ghiChu ? <span style={{ color: '#64748b', marginLeft: 8 }}>({hist.ghiChu})</span> : null}
                               <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                                {hist.thoiGianThayDoi ? dayjs(hist.thoiGianThayDoi).format('DD/MM/YYYY HH:mm:ss') : ''}
+                                {hist.ngayTao ? dayjs(hist.ngayTao).format('DD/MM/YYYY HH:mm:ss') : ''}
                               </div>
                             </div>
                           )

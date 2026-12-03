@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfigProvider, App as AntdApp, Spin } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
-import { queryClient } from './queryClient';
+import { createQueryClient } from './queryClient';
 import { theme } from './theme';
 import AppRouter from './router';
 import ScrollToTop from '../shared/components/ScrollToTop';
@@ -19,25 +19,41 @@ function SessionBootstrap({ children }) {
 
   useEffect(() => {
     if (!token) { finishHydrating(); return; }
-    apiClient.get('/auth/me').then(({ data }) => setUser(data)).catch(clearSession).finally(finishHydrating);
+    const controller = new AbortController();
+    const isCurrent = () => !controller.signal.aborted && useAuthStore.getState().token === token;
+    apiClient.get('/auth/me', { signal: controller.signal })
+      .then(({ data }) => { if (isCurrent()) setUser(data); })
+      .catch(() => { if (isCurrent()) clearSession(); })
+      .finally(() => { if (isCurrent()) finishHydrating(); });
+    return () => controller.abort();
   }, [token, setUser, clearSession, finishHydrating]);
 
   if (isHydrating) return <div className="app-loading"><Spin size="large" tip="Đang khởi tạo phiên làm việc..." /></div>;
   return children;
 }
 
+function AccountQueries() {
+  const [client] = useState(createQueryClient);
+  useEffect(() => () => client.clear(), [client]);
+
+  return (
+    <QueryClientProvider client={client}>
+      <SessionBootstrap>
+        <AppRouter />
+      </SessionBootstrap>
+    </QueryClientProvider>
+  );
+}
+
 export default function App() {
+  const accountId = useAuthStore((state) => state.user?.maNguoiDung);
   return (
     <ConfigProvider locale={viVN} theme={theme}>
       <AntdApp>
-        <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
-            <ScrollToTop />
-            <SessionBootstrap>
-              <AppRouter />
-            </SessionBootstrap>
-          </BrowserRouter>
-        </QueryClientProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <AccountQueries key={accountId ?? 'guest'} />
+        </BrowserRouter>
       </AntdApp>
     </ConfigProvider>
   );

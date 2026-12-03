@@ -73,13 +73,6 @@ export default function CheckoutScreen({ route, navigation }) {
     try {
       setCalcLoading(true);
       setCalcError('');
-      const sub = items.reduce(
-        (sum, item) => sum + (item.thanhTien || item.giaBan * item.soLuong),
-        0
-      );
-      const isEligible = sub >= FREESHIP_THRESHOLD;
-      const actualFee = isEligible ? 0 : BASE_SHIPPING_FEE;
-
       const chiTiets = items.map((i) => ({
         maSanPham: i.maSanPham,
         soLuong: i.soLuong,
@@ -87,7 +80,6 @@ export default function CheckoutScreen({ route, navigation }) {
 
       const res = await calculateTempOrder({
         maVoucher: voucherToApply || undefined,
-        phiVanChuyen: actualFee,
         chiTiets,
       });
       setCalcResult(res);
@@ -147,19 +139,11 @@ export default function CheckoutScreen({ route, navigation }) {
 
     try {
       setSubmitting(true);
-      const sub = cartItems.reduce(
-        (sum, item) => sum + (item.thanhTien || item.giaBan * item.soLuong),
-        0
-      );
-      const isEligible = sub >= FREESHIP_THRESHOLD;
-      const actualFee = isEligible ? 0 : BASE_SHIPPING_FEE;
-
       const payload = {
         tenNguoiNhan: tenNguoiNhan.trim(),
         sdtNguoiNhan: sdtNguoiNhan.trim(),
         diaChiGiaoHang: diaChiGiaoHang.trim(),
         ghiChu: ghiChu.trim() || null,
-        phiVanChuyen: actualFee,
         phuongThucThanhToan: paymentMethod,
         maVoucher: appliedVoucher || undefined,
         chiTiets: cartItems.map((i) => ({
@@ -191,12 +175,12 @@ export default function CheckoutScreen({ route, navigation }) {
     }
   };
 
-  const subtotal = cartItems.reduce(
+  const subtotal = calcResult?.tienHang ?? cartItems.reduce(
     (sum, item) => sum + (item.thanhTien || item.giaBan * item.soLuong),
     0
   );
-  const isFreeship = subtotal >= FREESHIP_THRESHOLD;
-  const shippingFee = isFreeship ? 0 : BASE_SHIPPING_FEE;
+  const shippingFee = calcResult?.phiVanChuyen ?? (subtotal >= FREESHIP_THRESHOLD ? 0 : BASE_SHIPPING_FEE);
+  const isFreeship = shippingFee === 0;
   const discount = calcResult?.tienGiamGia || 0;
   const finalTotal =
     calcResult?.tongTienThanhToan !== undefined
@@ -408,7 +392,7 @@ export default function CheckoutScreen({ route, navigation }) {
                 <Text style={styles.freeshipText}>0 ₫ (Freeship)</Text>
               </View>
             ) : (
-              <Text style={styles.calcValue}>{formatVnd(BASE_SHIPPING_FEE)}</Text>
+              <Text style={styles.calcValue}>{formatVnd(shippingFee)}</Text>
             )}
           </View>
 

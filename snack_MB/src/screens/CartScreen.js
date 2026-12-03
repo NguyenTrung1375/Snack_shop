@@ -192,7 +192,6 @@ export default function CartScreen({ navigation }) {
       setVoucherLoading(true);
       const res = await calculateTempOrder({
         maVoucher: code,
-        phiVanChuyen: isFreeshipEligible ? 0 : BASE_SHIPPING_FEE,
         chiTiets: selectedItems.map((i) => ({
           maSanPham: i.maSanPham,
           soLuong: i.soLuong,

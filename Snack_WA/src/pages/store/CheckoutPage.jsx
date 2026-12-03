@@ -64,7 +64,6 @@ export default function CheckoutPage() {
 
     try {
       setCalcError('');
-      const sub = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
       const chiTiets = cartItems.map(item => ({
         maSanPham: item.maSanPham,
         soLuong: item.soLuong,
@@ -72,7 +71,6 @@ export default function CheckoutPage() {
 
       const res = await calculateTempOrder({
         maVoucher: codeToApply || undefined,
-        phiVanChuyen: sub >= 200000 ? 0 : 20000,
         chiTiets,
       });
 
@@ -125,13 +123,11 @@ export default function CheckoutPage() {
     }
 
     try {
-      const sub = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
       const payload = {
         tenNguoiNhan: values.tenNguoiNhan.trim(),
         sdtNguoiNhan: values.sdtNguoiNhan.trim(),
         diaChiGiaoHang: values.diaChiGiaoHang.trim(),
         ghiChu: values.ghiChu?.trim() || null,
-        phiVanChuyen: sub >= 200000 ? 0 : 20000,
         phuongThucThanhToan: values.phuongThucThanhToan || 'cod',
         maVoucher: appliedVoucher || undefined,
         chiTiets: cartItems.map(item => ({

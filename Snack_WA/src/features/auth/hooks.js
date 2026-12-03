@@ -22,7 +22,7 @@ export const useUpdateProfile = () => {
     mutationFn: authApi.updateProfile,
     onSuccess: (updated) => {
       queryClient.setQueryData(['profile'], updated);
-      if (currentUser) {
+      if (currentUser && useAuthStore.getState().user?.maNguoiDung === currentUser.maNguoiDung) {
         setUser({
           ...currentUser,
           ...updated,

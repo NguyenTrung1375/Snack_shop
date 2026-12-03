@@ -43,7 +43,6 @@ public class DonHangService : IDonHangService
                 productDetails.TienHang,
                 req.MaVoucher,
                 req.MaCtkm,
-                req.PhiVanChuyen,
                 includePromoLabels: true,
                 cancellationToken);
 
@@ -97,11 +96,8 @@ public class DonHangService : IDonHangService
                 productDetails.TienHang,
                 req.MaVoucher,
                 req.MaCtkm,
-                req.PhiVanChuyen,
                 includePromoLabels: false,
                 cancellationToken);
-
-        var maCode = await GenerateMaCodeDonHangAsync(cancellationToken);
 
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -112,7 +108,7 @@ public class DonHangService : IDonHangService
             var donHang = new DonHang
             {
                 MaDonHang = Guid.NewGuid(),
-                MaCode = maCode,
+                MaCode = await GenerateDailyCodeAsync("DH", cancellationToken),
                 MaKhachHang = khachHangId,
                 MaCtkm = appliedCtkmId,
                 TenNguoiNhan = req.TenNguoiNhan.Trim(),
@@ -253,6 +249,9 @@ public class DonHangService : IDonHangService
             throw new AppException($"Không thể chuyển trạng thái đơn hàng từ '{donHang.TrangThaiDonHang.ToSnakeCase()}' sang '{newStatus.ToSnakeCase()}'.", StatusCodes.Status400BadRequest);
         }
 
+        if (newStatus == TrangThaiDonHang.DaHuy)
+            return await CancelOrderAsync(donHang, currentUserId, cancellationToken);
+
         if (newStatus == TrangThaiDonHang.DaGiao && donHang.PhuongThucThanhToan == PhuongThucThanhToan.Cod)
         {
             donHang.TrangThaiThanhToan = TrangThaiThanhToan.DaThanhToan;
@@ -314,6 +313,11 @@ public class DonHangService : IDonHangService
             throw new AppException("Bạn không có quyền thao tác trên đơn hàng này.", StatusCodes.Status403Forbidden);
         }
 
+        return await CancelOrderAsync(donHang, currentUserId, cancellationToken);
+    }
+
+    private async Task<DonHangDto> CancelOrderAsync(DonHang donHang, Guid currentUserId, CancellationToken cancellationToken)
+    {
         if (donHang.TrangThaiDonHang != TrangThaiDonHang.ChoXacNhan && donHang.TrangThaiDonHang != TrangThaiDonHang.DaXacNhan)
         {
             throw new AppException("Chỉ có thể hủy đơn hàng khi đang ở trạng thái 'Chờ xác nhận' hoặc 'Đã xác nhận'.", StatusCodes.Status400BadRequest);
@@ -339,7 +343,7 @@ public class DonHangService : IDonHangService
             throw;
         }
 
-        return await GetByIdInternalAsync(id, cancellationToken);
+        return await GetByIdInternalAsync(donHang.MaDonHang, cancellationToken);
     }
 
     public async Task<HoaDonDto> XuatHoaDonAsync(Guid donHangId, Guid? nhanVienId, CancellationToken cancellationToken = default)
@@ -364,11 +368,13 @@ public class DonHangService : IDonHangService
             throw new AppException("Chỉ có thể xuất hóa đơn cho đơn hàng đã giao thành công.", StatusCodes.Status400BadRequest);
         }
 
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         var hoaDon = await CreateHoaDonEntityAsync(donHangId, donHang.TongTienThanhToan, nhanVienId, cancellationToken);
 
         _db.HoaDons.Add(hoaDon);
         await _db.SaveChangesAsync(cancellationToken);
 
+        await tx.CommitAsync(cancellationToken);
         return await GetHoaDonByIdAsync(hoaDon.MaHoaDon, nhanVienId, "nhan_vien", cancellationToken);
     }
 
@@ -475,7 +481,6 @@ public class DonHangService : IDonHangService
             decimal tienHang,
             string? maVoucher,
             Guid? maCtkm,
-            decimal? reqPhiVanChuyen,
             bool includePromoLabels,
             CancellationToken cancellationToken)
     {
@@ -519,13 +524,7 @@ public class DonHangService : IDonHangService
             }
         }
 
-        var phiVanChuyen = reqPhiVanChuyen ?? 20000m;
-        // Miễn phí vận chuyển khi tiền hàng đạt từ 200.000đ trở lên
-        if (tienHang >= 200000m)
-        {
-            phiVanChuyen = 0m;
-        }
-        if (phiVanChuyen < 0) phiVanChuyen = 0;
+        var phiVanChuyen = tienHang >= 200000m ? 0m : 20000m;
 
         tienGiamGia = Math.Min(tienGiamGia, tienHang);
         return (tienGiamGia, phiVanChuyen, appliedCtkmId, appliedTenKm, appliedVoucherCode);
@@ -533,7 +532,7 @@ public class DonHangService : IDonHangService
 
     private async Task<HoaDon> CreateHoaDonEntityAsync(Guid donHangId, decimal tongTienThanhToan, Guid? nhanVienId, CancellationToken cancellationToken)
     {
-        var soHoaDon = await GenerateSoHoaDonAsync(cancellationToken);
+        var soHoaDon = await GenerateDailyCodeAsync("HD", cancellationToken);
         var isNv = nhanVienId.HasValue && await _db.NhanViens.AnyAsync(n => n.MaNguoiDung == nhanVienId.Value, cancellationToken);
         var validNvId = isNv ? nhanVienId : await _db.NhanViens.Select(n => (Guid?)n.MaNguoiDung).FirstOrDefaultAsync(cancellationToken);
 
@@ -736,35 +735,17 @@ public class DonHangService : IDonHangService
         return null;
     }
 
-    private Task<string> GenerateMaCodeDonHangAsync(CancellationToken cancellationToken) =>
-        GenerateDailyCodeAsync(
-            "DH",
-            prefix => _db.DonHangs.CountAsync(d => d.MaCode.StartsWith(prefix), cancellationToken),
-            code => _db.DonHangs.AnyAsync(d => d.MaCode == code, cancellationToken));
-
-    private Task<string> GenerateSoHoaDonAsync(CancellationToken cancellationToken) =>
-        GenerateDailyCodeAsync(
-            "HD",
-            prefix => _db.HoaDons.CountAsync(h => h.SoHoaDon.StartsWith(prefix), cancellationToken),
-            code => _db.HoaDons.AnyAsync(h => h.SoHoaDon == code, cancellationToken));
-
-    private static async Task<string> GenerateDailyCodeAsync(
-        string prefixCode,
-        Func<string, Task<int>> countByPrefix,
-        Func<string, Task<bool>> existsCode)
+    private async Task<string> GenerateDailyCodeAsync(string type, CancellationToken cancellationToken)
     {
-        var todayStr = DateTime.UtcNow.ToString("yyyyMMdd");
-        var prefix = $"{prefixCode}{todayStr}";
-
-        var count = await countByPrefix(prefix);
-        var code = $"{prefix}{(count + 1):D3}";
-        while (await existsCode(code))
-        {
-            count++;
-            code = $"{prefix}{(count + 1):D3}";
-        }
-
-        return code;
+        var prefix = $"{type}{DateTime.UtcNow:yyyyMMdd}";
+        // The calling transaction holds this counter row until the order or invoice commits.
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO bo_dem_ma (tien_to, so_cuoi) VALUES ({prefix}, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE so_cuoi = LAST_INSERT_ID(so_cuoi + 1)",
+            cancellationToken);
+        var sequence = await _db.Database
+            .SqlQueryRaw<long>("SELECT CAST(LAST_INSERT_ID() AS SIGNED) AS Value")
+            .SingleAsync(cancellationToken);
+        return $"{prefix}{sequence:D3}";
     }
 
     private static PhuongThucThanhToan ParsePhuongThucThanhToan(string? value)

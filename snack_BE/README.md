@@ -3,6 +3,7 @@
 ## Yêu cầu
 - .NET 8 SDK
 - MySQL 8 + đã chạy file `snack_database.sql`
+- Với database đã có trước bản cập nhật bộ đếm mã, tạm dừng API và chạy `snack_docs/update_daily_counters.sql` trên database hiện tại trước khi khởi động lại API.
 
 ## Cấu hình
 Mở `SnackShop.API/appsettings.json` và cập nhật:

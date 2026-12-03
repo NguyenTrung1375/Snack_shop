@@ -2851,13 +2851,13 @@ export default function ManagerModuleDetailModal({ visible, moduleKey, onClose, 
                           <View style={styles.historyDot} />
                           <View style={{ flex: 1, marginLeft: 8 }}>
                             <Text style={styles.historyTitle}>
-                              {history.trangThaiMoi ? getStatusBadge(history.trangThaiMoi).label : 'Cập nhật'}
+                              {history.trangThai ? getStatusBadge(history.trangThai).label : 'Cập nhật'}
                             </Text>
                             {history.ghiChu ? (
                               <Text style={styles.historyNote}>{history.ghiChu}</Text>
                             ) : null}
                             <Text style={styles.historyTime}>
-                              {history.thoiGianThayDoi ? new Date(history.thoiGianThayDoi).toLocaleString('vi-VN') : ''}
+                              {history.ngayTao ? new Date(history.ngayTao).toLocaleString('vi-VN') : ''}
                             </Text>
                           </View>
                         </View>
