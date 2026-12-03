@@ -10,7 +10,8 @@ import {
   Empty, 
   Skeleton, 
   Image, 
-  message 
+  message,
+  Progress
 } from 'antd';
 import { 
   DeleteOutlined, 
@@ -67,8 +68,13 @@ export default function CartPage() {
   }
 
   // Calculate pricing
+  const FREESHIP_THRESHOLD = 200000;
+  const BASE_SHIPPING_FEE = 20000;
   const subtotal = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
-  const shippingFee = cartItems.length > 0 ? 20000 : 0;
+  const isFreeshipEligible = subtotal >= FREESHIP_THRESHOLD;
+  const shippingFee = cartItems.length > 0 ? (isFreeshipEligible ? 0 : BASE_SHIPPING_FEE) : 0;
+  const remainingForFreeship = Math.max(0, FREESHIP_THRESHOLD - subtotal);
+  const freeshipPercent = Math.min(100, Math.round((subtotal / FREESHIP_THRESHOLD) * 100));
   const totalAmount = Math.max(0, subtotal + shippingFee);
 
   return (
@@ -278,6 +284,32 @@ export default function CartPage() {
                 Tóm Tắt Đơn Hàng
               </Title>
 
+              {/* Freeship >= 200k Progress Bar */}
+              <div style={{
+                background: isFreeshipEligible ? '#f0fdf4' : '#fff7ed',
+                border: `1px solid ${isFreeshipEligible ? '#86efac' : '#fed7aa'}`,
+                borderRadius: 12,
+                padding: '12px 14px',
+                marginBottom: 16,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 700, marginBottom: 6, color: isFreeshipEligible ? '#15803d' : '#9a3412' }}>
+                  <span>🚚 Freeship đơn từ 200.000đ</span>
+                  <span>{isFreeshipEligible ? 'Đã đạt!' : `Thiếu ${formatVnd(remainingForFreeship)}`}</span>
+                </div>
+                <Progress
+                  percent={freeshipPercent}
+                  showInfo={false}
+                  strokeColor={isFreeshipEligible ? '#16a34a' : '#ea580c'}
+                  trailColor="#ffedd5"
+                  size="small"
+                />
+                <div style={{ fontSize: '0.78rem', color: isFreeshipEligible ? '#166534' : '#78716c', marginTop: 4 }}>
+                  {isFreeshipEligible
+                    ? '🎉 Chúc mừng! Đơn hàng được miễn phí 20.000đ tiền ship!'
+                    : `Mua thêm ${formatVnd(remainingForFreeship)} để được miễn phí vận chuyển 20.000đ!`}
+                </div>
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem' }}>
                   <Text type="secondary">Tạm tính tiền hàng:</Text>
@@ -286,7 +318,14 @@ export default function CartPage() {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem' }}>
                   <Text type="secondary">Phí vận chuyển dự kiến:</Text>
-                  <Text strong>{formatVnd(shippingFee)}</Text>
+                  {isFreeshipEligible ? (
+                    <span style={{ fontWeight: 800, color: '#16a34a' }}>
+                      <Text delete type="secondary" style={{ marginRight: 6, fontWeight: 400 }}>{formatVnd(BASE_SHIPPING_FEE)}</Text>
+                      0 ₫ (Freeship)
+                    </span>
+                  ) : (
+                    <Text strong>{formatVnd(shippingFee)}</Text>
+                  )}
                 </div>
 
                 <Divider style={{ margin: '8px 0' }} />

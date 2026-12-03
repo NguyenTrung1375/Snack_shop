@@ -14,7 +14,8 @@ import {
   Skeleton, 
   Alert,
   Tabs,
-  Empty
+  Empty,
+  Modal
 } from 'antd';
 import { 
   ShoppingCartOutlined, 
@@ -23,10 +24,13 @@ import {
   SafetyCertificateOutlined, 
   SyncOutlined, 
   ArrowLeftOutlined,
-  CheckCircleFilled
+  CheckCircleFilled,
+  ShareAltOutlined,
+  CustomerServiceOutlined,
+  PlusOutlined
 } from '@ant-design/icons';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useProduct, useProductReviews } from '../../features/catalog/hooks';
+import { useProduct, useProductsQuery, useProductReviews } from '../../features/catalog/hooks';
 import { useAddToCart } from '../../features/cart/hooks';
 import { useAuthStore } from '../../shared/auth/authStore';
 import { formatVnd } from '../../shared/utils/formatters';
@@ -45,9 +49,64 @@ export default function ProductDetailPage() {
   }, [id]);
 
   const { data: product, isLoading, isError } = useProduct(id);
+  const { data: upsellData } = useProductsQuery({ page: 1, pageSize: 6 });
   const { data: reviews = [] } = useProductReviews(id);
   const { mutateAsync: addToCart, isPending: isAdding } = useAddToCart();
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [addingUpsellId, setAddingUpsellId] = useState(null);
+
+  const upsellItems = (upsellData?.items || [])
+    .filter((p) => p.maSanPham !== id && (p.soLuongTon ?? 1) > 0)
+    .slice(0, 3);
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: product?.tenSanPham || 'SnackShop',
+          text: `Món ngon SnackShop: ${product?.tenSanPham} - ${formatVnd(currentItem?.giaSauGiam || currentItem?.giaBan)}`,
+          url: shareUrl,
+        });
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        message.success('Đã sao chép liên kết sản phẩm để chia sẻ!');
+      }
+    } catch {
+      // User cancelled share dialog
+    }
+  };
+
+  const handleConsult = () => {
+    Modal.info({
+      title: '💬 Tư vấn trực tiếp SnackShop',
+      content: (
+        <div style={{ lineHeight: 1.7 }}>
+          <div>Đội ngũ SnackShop luôn sẵn sàng hỗ trợ chọn vị & tư vấn đơn hàng:</div>
+          <div><strong>Hotline / Zalo:</strong> 0909 123 456 (8h00 – 22h00)</div>
+          <div><strong>Email:</strong> cskh@snackshop.vn</div>
+        </div>
+      ),
+      okText: 'Đã hiểu',
+    });
+  };
+
+  const handleQuickAddUpsell = async (item) => {
+    if (!token) {
+      message.info('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng');
+      navigate('/dang-nhap');
+      return;
+    }
+    try {
+      setAddingUpsellId(item.maSanPham);
+      await addToCart({ maSanPham: item.maSanPham, soLuong: 1 });
+      message.success(`Đã thêm món ăn kèm "${item.tenSanPham}" vào giỏ hàng!`);
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể thêm vào giỏ hàng');
+    } finally {
+      setAddingUpsellId(null);
+    }
+  };
 
   useEffect(() => {
     if (product) {
@@ -434,7 +493,37 @@ export default function ProductDetailPage() {
                 )}
 
                 {/* Action Buttons */}
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 24 }}>
+                  <Button
+                    size="large"
+                    icon={<CustomerServiceOutlined />}
+                    onClick={handleConsult}
+                    style={{
+                      height: 48,
+                      borderRadius: 12,
+                      borderColor: '#fed7aa',
+                      color: '#9a3412',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Tư vấn
+                  </Button>
+
+                  <Button
+                    size="large"
+                    icon={<ShareAltOutlined />}
+                    onClick={handleShare}
+                    style={{
+                      height: 48,
+                      borderRadius: 12,
+                      borderColor: '#fed7aa',
+                      color: '#9a3412',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Chia sẻ
+                  </Button>
+
                   <Button
                     size="large"
                     icon={<ShoppingCartOutlined style={{ fontSize: 20 }} />}
@@ -442,7 +531,7 @@ export default function ProductDetailPage() {
                     loading={isAdding}
                     onClick={() => handleAction(false)}
                     style={{
-                      flex: '1 1 180px',
+                      flex: '1 1 160px',
                       height: 48,
                       borderRadius: 12,
                       borderColor: '#f97316',
@@ -462,7 +551,7 @@ export default function ProductDetailPage() {
                     loading={isAdding}
                     onClick={() => handleAction(true)}
                     style={{
-                      flex: '1 1 180px',
+                      flex: '1 1 160px',
                       height: 48,
                       borderRadius: 12,
                       fontWeight: 700,
@@ -516,6 +605,66 @@ export default function ProductDetailPage() {
           </Col>
         </Row>
       </Card>
+
+      {/* Thường mua cùng (Món ăn kèm) */}
+      {upsellItems.length > 0 && (
+        <Card
+          title={<span style={{ fontWeight: 800, color: '#431407' }}>🍗 Thường mua cùng <Text type="secondary" style={{ fontWeight: 600, fontSize: '0.88rem' }}>(Món ăn kèm)</Text></span>}
+          style={{
+            borderRadius: 20,
+            border: '1px solid #fed7aa',
+            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.03)',
+          }}
+        >
+          <Row gutter={[16, 16]}>
+            {upsellItems.map((item) => {
+              const itemPrice = item.giaSauGiam && item.giaSauGiam < item.giaBan ? item.giaSauGiam : item.giaBan;
+              return (
+                <Col xs={24} md={8} key={item.maSanPham}>
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: 12,
+                    borderRadius: 14,
+                    border: '1px solid #ffedd5',
+                    background: '#fffaf5',
+                  }}>
+                    <Link to={`/san-pham/${item.maSanPham}`} style={{ flexShrink: 0 }}>
+                      <img
+                        src={item.hinhAnhDaiDien || '/logo.png'}
+                        alt={item.tenSanPham}
+                        style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover' }}
+                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/logo.png'; }}
+                      />
+                    </Link>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Link to={`/san-pham/${item.maSanPham}`}>
+                        <div style={{ fontWeight: 700, color: '#292524', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {item.tenSanPham}
+                        </div>
+                      </Link>
+                      <div style={{ fontWeight: 800, color: '#ea580c', fontSize: '0.92rem' }}>
+                        {formatVnd(itemPrice)}
+                      </div>
+                    </div>
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      loading={addingUpsellId === item.maSanPham}
+                      onClick={() => handleQuickAddUpsell(item)}
+                      style={{ borderRadius: 8, background: '#ea580c', borderColor: '#ea580c', fontWeight: 700 }}
+                    >
+                      Thêm
+                    </Button>
+                  </div>
+                </Col>
+              );
+            })}
+          </Row>
+        </Card>
+      )}
 
       {/* Description & Reviews Section */}
       <Card 

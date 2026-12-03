@@ -37,17 +37,25 @@ export default function CheckoutScreen({ route, navigation }) {
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [calcResult, setCalcResult] = useState(null);
   const [calcLoading, setCalcLoading] = useState(false);
+  const [calcError, setCalcError] = useState('');
 
   useEffect(() => {
     const fetchCartItems = async () => {
       try {
         setLoading(true);
-        const data = await getCart();
-        const items = Array.isArray(data) ? data : [];
+        const passedItems = route?.params?.selectedItems;
+        let items = [];
+        if (Array.isArray(passedItems) && passedItems.length > 0) {
+          items = passedItems;
+        } else {
+          const data = await getCart();
+          items = Array.isArray(data) ? data : [];
+        }
         setCartItems(items);
 
         if (items.length > 0) {
           const initialVoucher = route?.params?.voucherCode || null;
+          if (initialVoucher) setVoucherCode(initialVoucher);
           runCalculation(items, initialVoucher, true);
         }
       } catch (err) {
@@ -64,6 +72,7 @@ export default function CheckoutScreen({ route, navigation }) {
     if (!items || items.length === 0) return;
     try {
       setCalcLoading(true);
+      setCalcError('');
       const sub = items.reduce(
         (sum, item) => sum + (item.thanhTien || item.giaBan * item.soLuong),
         0
@@ -90,6 +99,7 @@ export default function CheckoutScreen({ route, navigation }) {
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể áp dụng mã voucher này';
+      setCalcError(msg);
       Alert.alert('Voucher không hợp lệ', msg);
     } finally {
       setCalcLoading(false);
@@ -108,6 +118,7 @@ export default function CheckoutScreen({ route, navigation }) {
   const handleRemoveVoucher = () => {
     setAppliedVoucher(null);
     setVoucherCode('');
+    setCalcError('');
     runCalculation(cartItems, null);
   };
 
@@ -116,8 +127,13 @@ export default function CheckoutScreen({ route, navigation }) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ tên người nhận');
       return;
     }
-    if (!sdtNguoiNhan.trim()) {
+    const cleanPhone = sdtNguoiNhan.trim();
+    if (!cleanPhone) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập số điện thoại nhận hàng');
+      return;
+    }
+    if (!/^(0|\+?84)[35789][0-9]{8}$/.test(cleanPhone)) {
+      Alert.alert('Số điện thoại không hợp lệ', 'Số điện thoại không đúng định dạng Việt Nam (VD: 0912345678)');
       return;
     }
     if (!diaChiGiaoHang.trim()) {
@@ -316,20 +332,28 @@ export default function CheckoutScreen({ route, navigation }) {
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                style={styles.quickVoucherChip}
-                onPress={() => {
-                  setVoucherCode('KHAITRUONG20');
-                  runCalculation(cartItems, 'KHAITRUONG20');
-                }}
-              >
-                <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>
-                  🎟️ Gợi ý: KHAITRUONG20 (Giảm 20% tối đa 100k)
+              {calcError ? (
+                <Text style={{ color: '#dc2626', fontSize: 12, marginTop: 6, fontWeight: '600' }}>
+                  ⚠️ {calcError}
                 </Text>
-                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                  Nhấn vào đây để áp dụng ngay ➔
-                </Text>
-              </TouchableOpacity>
+              ) : null}
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                {['KHAITRUONG20', 'WELCOME10', 'SNACK20'].map((code) => (
+                  <TouchableOpacity
+                    key={code}
+                    style={[styles.quickVoucherChip, { marginTop: 0, paddingHorizontal: 12, paddingVertical: 6 }]}
+                    onPress={() => {
+                      setVoucherCode(code);
+                      runCalculation(cartItems, code);
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '700' }}>
+                      + {code}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
           )}
         </View>
@@ -356,16 +380,16 @@ export default function CheckoutScreen({ route, navigation }) {
           <TouchableOpacity
             style={[
               styles.paymentOption,
-              paymentMethod === 'vnpay' && styles.paymentOptionSelected,
+              paymentMethod === 'chuyen_khoan' && styles.paymentOptionSelected,
             ]}
-            onPress={() => setPaymentMethod('vnpay')}
+            onPress={() => setPaymentMethod('chuyen_khoan')}
           >
             <Text style={{ fontSize: 20, marginRight: 10 }}>💳</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.paymentName}>Chuyển khoản ngân hàng / VNPAY</Text>
               <Text style={styles.paymentDesc}>Quét mã QR chuyển khoản nhanh 24/7</Text>
             </View>
-            <Text style={{ fontSize: 16 }}>{paymentMethod === 'vnpay' ? '🔘' : '⚪'}</Text>
+            <Text style={{ fontSize: 16 }}>{paymentMethod === 'chuyen_khoan' ? '🔘' : '⚪'}</Text>
           </TouchableOpacity>
         </View>
 

@@ -25,6 +25,7 @@ import { formatVnd } from '../utils/formatters';
 const SORT_OPTIONS = [
   { label: 'Phổ biến nhất', value: 'popular' },
   { label: 'Bán chạy nhất', value: 'best_seller' },
+  { label: 'Đánh giá cao nhất', value: 'rating_desc' },
   { label: 'Giá: Thấp đến Cao', value: 'price_asc' },
   { label: 'Giá: Cao đến Thấp', value: 'price_desc' },
   { label: 'Món mới nhất', value: 'newest' },
@@ -177,15 +178,21 @@ export default function ProductsScreen({ navigation, route }) {
     }
 
     // Sort
+    const getEffectivePrice = (p) =>
+      p.giaSauGiam != null && p.giaSauGiam < p.giaBan ? p.giaSauGiam : (p.giaBan || 0);
+
     switch (sortOption) {
       case 'price_asc':
-        list.sort((a, b) => (a.giaBan || 0) - (b.giaBan || 0));
+        list.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
         break;
       case 'price_desc':
-        list.sort((a, b) => (b.giaBan || 0) - (a.giaBan || 0));
+        list.sort((a, b) => getEffectivePrice(b) - getEffectivePrice(a));
         break;
       case 'best_seller':
         list.sort((a, b) => (b.daBan || 0) - (a.daBan || 0));
+        break;
+      case 'rating_desc':
+        list.sort((a, b) => (Number(b.diemTrungBinh) || 0) - (Number(a.diemTrungBinh) || 0));
         break;
       case 'newest':
         list.sort((a, b) => new Date(b.ngayTao || 0) - new Date(a.ngayTao || 0));

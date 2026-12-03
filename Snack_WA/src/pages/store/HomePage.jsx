@@ -14,12 +14,15 @@ import {
   ShopOutlined,
   LeftOutlined,
   RightOutlined,
-  DownloadOutlined
+  DownloadOutlined,
+  SearchOutlined,
+  AppstoreOutlined
 } from '@ant-design/icons';
-import { Button, Card, Col, Row, Typography, Tag, Skeleton, message, Tooltip, Rate, Avatar } from 'antd';
+import { Button, Card, Col, Row, Typography, Tag, Skeleton, message, Tooltip, Rate, Avatar, Input } from 'antd';
 import { Link, useNavigate } from 'react-router-dom';
-import { useProductsQuery, useFeaturedReviews } from '../../features/catalog/hooks';
+import { useProductsQuery, useFeaturedReviews, useCategories } from '../../features/catalog/hooks';
 import { formatVnd, formatDate } from '../../shared/utils/formatters';
+import { semanticSearchProducts, POPULAR_SEARCH_KEYWORDS } from '../../shared/utils/searchHelper';
 
 // Danh sách Banner thiết kế phong phú, bắt mắt chạy slide ở đầu trang chủ
 const HOME_BANNERS = [
@@ -93,7 +96,22 @@ const HOME_BANNERS = [
 export default function HomePage() {
   const navigate = useNavigate();
   const { data, isLoading } = useProductsQuery({ page: 1, pageSize: 12, sapXep: 'ban_chay' });
+  const { data: allProductsData } = useProductsQuery({ page: 1, pageSize: 100 });
+  const { data: rawCategories = [] } = useCategories();
   const products = data?.items || [];
+  const allProducts = allProductsData?.items || products;
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const liveSearchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return semanticSearchProducts(allProducts, searchQuery, rawCategories).slice(0, 5);
+  }, [searchQuery, allProducts, rawCategories]);
+
+  const handleSearchSubmit = (qArg) => {
+    const q = (typeof qArg === 'string' ? qArg : searchQuery).trim();
+    if (!q) return;
+    navigate(`/san-pham?q=${encodeURIComponent(q)}`);
+  };
 
   // Countdown timer cho khối Giờ Vàng Flash Sale (đếm lùi thời gian thực)
   const [timeLeft, setTimeLeft] = useState({ hours: 2, minutes: 45, seconds: 18 });
@@ -212,7 +230,120 @@ export default function HomePage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 48 }}>
-      
+      {/* 0. Smart Semantic Search Bar & Live Suggestions */}
+      <section style={{
+        background: '#ffffff',
+        border: '1.5px solid #fed7aa',
+        borderRadius: 20,
+        padding: '18px 22px',
+        boxShadow: '0 6px 20px rgba(234, 88, 12, 0.05)',
+        position: 'relative',
+      }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <Input
+            size="large"
+            allowClear
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onPressEnter={() => handleSearchSubmit()}
+            placeholder="Tìm món ăn vặt không dấu hoặc tên món (VD: banh trang, kho ga, com chay)..."
+            prefix={<SearchOutlined style={{ color: '#ea580c', fontSize: 18 }} />}
+            style={{ borderRadius: 12, borderColor: '#fed7aa' }}
+          />
+          <Button
+            type="primary"
+            size="large"
+            onClick={() => handleSearchSubmit()}
+            style={{
+              borderRadius: 12,
+              fontWeight: 800,
+              background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+              border: 'none',
+              paddingInline: 24,
+            }}
+          >
+            Tìm kiếm
+          </Button>
+        </div>
+
+        {/* Popular keywords or Live Search Dropdown */}
+        {!searchQuery.trim() ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#9a3412' }}>Gợi ý phổ biến:</span>
+            {POPULAR_SEARCH_KEYWORDS.map((kw) => (
+              <Tag
+                key={kw}
+                color="orange"
+                style={{ cursor: 'pointer', borderRadius: 12, padding: '2px 10px', fontWeight: 600 }}
+                onClick={() => {
+                  setSearchQuery(kw);
+                  handleSearchSubmit(kw);
+                }}
+              >
+                {kw}
+              </Tag>
+            ))}
+          </div>
+        ) : (
+          <div style={{
+            marginTop: 12,
+            borderTop: '1px solid #ffedd5',
+            paddingTop: 10,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#78716c' }}>
+                Gợi ý trực tiếp ({liveSearchResults.length})
+              </span>
+              <Button type="link" size="small" onClick={() => handleSearchSubmit()} style={{ color: '#ea580c', fontWeight: 700, padding: 0 }}>
+                Xem tất cả kết quả <ArrowRightOutlined />
+              </Button>
+            </div>
+            {liveSearchResults.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                {liveSearchResults.map((item) => (
+                  <Link
+                    key={item.maSanPham}
+                    to={`/san-pham/${item.maSanPham}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 8,
+                      borderRadius: 12,
+                      border: '1px solid #ffedd5',
+                      background: '#fffaf5',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <img
+                      src={item.hinhAnhDaiDien || '/logo.png'}
+                      alt={item.tenSanPham}
+                      style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/logo.png'; }}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#292524', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {item.tenSanPham}
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#ea580c' }}>
+                        {formatVnd(item.giaSauGiam && item.giaSauGiam < item.giaBan ? item.giaSauGiam : item.giaBan)}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.85rem', color: '#78716c', padding: '4px 0' }}>
+                Không tìm thấy món phù hợp với "{searchQuery}". Nhấn Enter để tìm kiếm mở rộng.
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* 1. Hero Multi-Banner Slider (Thiết kế nhỏ gọn, tinh tế & chạy slide 4 banner) */}
       <section 
         onMouseEnter={() => setIsBannerPaused(true)}
@@ -666,6 +797,65 @@ export default function HomePage() {
           </Button>
         </Link>
       </section>
+
+      {/* 2.5 Khám Phá Danh Mục */}
+      {Array.isArray(rawCategories) && rawCategories.length > 0 && (
+        <section>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AppstoreOutlined style={{ color: '#ea580c', fontSize: 20 }} />
+              <Typography.Title level={3} style={{ margin: 0, color: '#431407', fontWeight: 900 }}>
+                Khám Phá Danh Mục
+              </Typography.Title>
+            </div>
+            <Link to="/san-pham" style={{ color: '#ea580c', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+              Xem tất cả <ArrowRightOutlined />
+            </Link>
+          </div>
+          <div style={{ display: 'flex', gap: 14, overflowX: 'auto', paddingBottom: 6 }}>
+            {rawCategories.map((cat) => (
+              <Link
+                key={cat.maLoaiSanPham}
+                to={`/san-pham?cat=${cat.maLoaiSanPham}`}
+                style={{
+                  flex: '0 0 auto',
+                  minWidth: 148,
+                  background: '#ffffff',
+                  border: '1.5px solid #fed7aa',
+                  borderRadius: 16,
+                  padding: '14px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 8,
+                  textDecoration: 'none',
+                  boxShadow: '0 4px 12px rgba(234, 88, 12, 0.04)',
+                }}
+              >
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 14,
+                  background: '#fff7ed',
+                  display: 'grid',
+                  placeItems: 'center',
+                  fontSize: 22,
+                }}>
+                  🍿
+                </div>
+                <span style={{ fontWeight: 800, fontSize: '0.9rem', color: '#431407', textAlign: 'center' }}>
+                  {cat.tenLoaiSanPham || cat.tenLoai}
+                </span>
+                {Array.isArray(cat.loaiCons) && cat.loaiCons.length > 0 && (
+                  <Tag color="orange" style={{ margin: 0, fontSize: 11, borderRadius: 10 }}>
+                    {cat.loaiCons.length} phân loại
+                  </Tag>
+                )}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 3. KHỐI FLASH SALE: GIỜ VÀNG SĂN MỒI CỰC BỐC (New Feature từ Stitch) */}
       <section 

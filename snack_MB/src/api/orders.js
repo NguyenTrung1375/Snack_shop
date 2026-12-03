@@ -20,3 +20,18 @@ export const getOrderDetail = async (id) => {
   return response.data;
 };
 
+export const cancelOrder = async (id, lyDoHuy) => {
+  const body = typeof lyDoHuy === 'string' ? { lyDoHuy } : (lyDoHuy || {});
+  try {
+    const response = await apiClient.post(`/don-hang/${id}/huy`, body);
+    return response.data;
+  } catch (err) {
+    if (err.response?.status === 405) {
+      const response = await apiClient.put(`/don-hang/${id}/huy`, body);
+      return response.data;
+    }
+    throw err;
+  }
+};
+
+

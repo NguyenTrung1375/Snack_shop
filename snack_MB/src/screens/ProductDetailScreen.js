@@ -91,6 +91,7 @@ export default function ProductDetailScreen({ navigation, route }) {
   }, [productId]);
 
   const currentItem = selectedVariant || product;
+  const isOutOfStock = (currentItem?.soLuongTon ?? 0) <= 0;
 
   const hasDiscount = currentItem?.giaSauGiam != null && currentItem.giaSauGiam < currentItem.giaBan;
   const unitPrice = hasDiscount ? currentItem.giaSauGiam : (currentItem?.giaBan || 0);
@@ -134,7 +135,19 @@ export default function ProductDetailScreen({ navigation, route }) {
       fetchCart();
 
       if (isBuyNow) {
-        navigation.navigate('Cart');
+        navigation.navigate('Checkout', {
+          selectedItems: [
+            {
+              maGioHang: currentItem.maSanPham,
+              maSanPham: currentItem.maSanPham,
+              tenSanPham: product.tenSanPham,
+              hinhAnhDaiDien: currentItem.hinhAnhDaiDien || product.hinhAnhDaiDien,
+              giaBan: unitPrice,
+              soLuong: quantity,
+              thanhTien: unitPrice * quantity,
+            },
+          ],
+        });
       } else {
         const title = currentItem.khoiLuong
           ? `${product.tenSanPham} (${currentItem.khoiLuong})`
@@ -353,14 +366,24 @@ export default function ProductDetailScreen({ navigation, route }) {
               <View style={styles.chipsWrap}>
                 {product.bienThes.map((variant) => {
                   const isSelected = selectedVariant?.maSanPham === variant.maSanPham;
+                  const isVarOutOfStock = (variant.soLuongTon ?? 0) <= 0;
+                  const varPrice =
+                    variant.giaSauGiam != null && variant.giaSauGiam < variant.giaBan
+                      ? variant.giaSauGiam
+                      : variant.giaBan;
                   return (
                     <TouchableOpacity
                       key={variant.maSanPham}
                       style={[
                         styles.variantChip,
                         isSelected && styles.activeVariantChip,
+                        isVarOutOfStock && { opacity: 0.5 },
                       ]}
-                      onPress={() => setSelectedVariant(variant)}
+                      disabled={isVarOutOfStock}
+                      onPress={() => {
+                        setSelectedVariant(variant);
+                        setQuantity(1);
+                      }}
                       activeOpacity={0.8}
                     >
                       <Text
@@ -369,8 +392,8 @@ export default function ProductDetailScreen({ navigation, route }) {
                           isSelected && styles.activeVariantChipText,
                         ]}
                       >
-                        {variant.khoiLuong || variant.tenSanPham} •{' '}
-                        {formatVnd(variant.giaBan)}
+                        {variant.khoiLuong || variant.tenSanPham} • {formatVnd(varPrice)}
+                        {isVarOutOfStock ? ' (Hết)' : ''}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -454,6 +477,14 @@ export default function ProductDetailScreen({ navigation, route }) {
               </View>
             </View>
           </View>
+        </View>
+
+        {/* 4.5 MÔ TẢ SẢN PHẨM */}
+        <View style={styles.specsSection}>
+          <Text style={styles.specsTitle}>📝 Mô tả sản phẩm</Text>
+          <Text style={{ fontSize: 13, lineHeight: 20, color: colors.onSurfaceVariant }}>
+            {product.moTa?.trim() || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
+          </Text>
         </View>
 
         {/* 5. THƯỜNG MUA CÙNG (Món ăn kèm) */}
@@ -609,27 +640,33 @@ export default function ProductDetailScreen({ navigation, route }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.addCartBottomBtn}
+          style={[styles.addCartBottomBtn, isOutOfStock && { opacity: 0.45 }]}
           onPress={() => handleAddToCart(false)}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isOutOfStock}
           activeOpacity={0.8}
         >
           <Text style={{ fontSize: 16 }}>🛍️</Text>
-          <Text style={styles.addCartBottomText}>Thêm vào giỏ</Text>
+          <Text style={styles.addCartBottomText}>
+            {isOutOfStock ? 'Tạm hết' : 'Thêm vào giỏ'}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.buyNowBtn}
+          style={[styles.buyNowBtn, isOutOfStock && { opacity: 0.45 }]}
           onPress={() => handleAddToCart(true)}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isOutOfStock}
           activeOpacity={0.85}
         >
           {isSubmitting ? (
             <ActivityIndicator size="small" color="#ffffff" />
           ) : (
             <View style={{ alignItems: 'center' }}>
-              <Text style={styles.buyNowTitle}>Mua ngay</Text>
-              <Text style={styles.buyNowPrice}>{formatVnd(totalPrice)}</Text>
+              <Text style={styles.buyNowTitle}>
+                {isOutOfStock ? 'Hết hàng' : 'Mua ngay'}
+              </Text>
+              {!isOutOfStock && (
+                <Text style={styles.buyNowPrice}>{formatVnd(totalPrice)}</Text>
+              )}
             </View>
           )}
         </TouchableOpacity>

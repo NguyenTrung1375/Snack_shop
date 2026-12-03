@@ -16,6 +16,7 @@ import AppHeader from '../components/AppHeader';
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { DEFAULT_SNACK_IMAGE } from '../constants/snackImages';
 import { getCart, updateCartItem, removeFromCart } from '../api/cart';
+import { calculateTempOrder } from '../api/orders';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 import { formatVnd } from '../utils/formatters';
@@ -32,6 +33,9 @@ export default function CartScreen({ navigation }) {
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [appliedVoucherDesc, setAppliedVoucherDesc] = useState('');
+  const [voucherDiscountAmount, setVoucherDiscountAmount] = useState(0);
+  const [voucherLoading, setVoucherLoading] = useState(false);
   const [voucherInput, setVoucherInput] = useState('');
 
   const { token } = useAuthStore();
@@ -174,18 +178,36 @@ export default function CartScreen({ navigation }) {
     );
   };
 
-  const handleApplyVoucher = () => {
+  const handleApplyVoucher = async () => {
     const code = voucherInput.trim().toUpperCase();
     if (!code) {
       Alert.alert('Thông báo', 'Vui lòng nhập mã ưu đãi.');
       return;
     }
-    if (code === 'SNACK30' || code === 'FREESHIP' || code === 'GIAM15K') {
+    if (selectedItems.length === 0) {
+      Alert.alert('Chưa chọn món', 'Vui lòng chọn ít nhất một món để kiểm tra mã ưu đãi.');
+      return;
+    }
+    try {
+      setVoucherLoading(true);
+      const res = await calculateTempOrder({
+        maVoucher: code,
+        phiVanChuyen: isFreeshipEligible ? 0 : BASE_SHIPPING_FEE,
+        chiTiets: selectedItems.map((i) => ({
+          maSanPham: i.maSanPham,
+          soLuong: i.soLuong,
+        })),
+      });
       setAppliedVoucher(code);
+      setVoucherDiscountAmount(Number(res?.tienGiamGia) || 0);
+      setAppliedVoucherDesc(res?.tenKm || '');
       setVoucherInput('');
       Alert.alert('Thành công', `Đã áp dụng mã ưu đãi ${code}!`);
-    } else {
-      Alert.alert('Mã không hợp lệ', 'Mã giảm giá đã hết hạn hoặc không áp dụng cho đơn này.');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Mã giảm giá không hợp lệ hoặc chưa đủ điều kiện áp dụng.';
+      Alert.alert('Mã không hợp lệ', msg);
+    } finally {
+      setVoucherLoading(false);
     }
   };
 
@@ -205,12 +227,7 @@ export default function CartScreen({ navigation }) {
   const shippingFee = selectedItems.length > 0 ? (isFreeshipEligible ? 0 : BASE_SHIPPING_FEE) : 0;
   const shippingDiscount = isFreeshipEligible && selectedItems.length > 0 ? BASE_SHIPPING_FEE : 0;
 
-  const voucherDiscount =
-    appliedVoucher === 'SNACK30' && subtotal >= 99000
-      ? 30000
-      : appliedVoucher === 'GIAM15K' && subtotal >= 50000
-      ? 15000
-      : 0;
+  const voucherDiscount = appliedVoucher ? voucherDiscountAmount : 0;
 
   const totalDiscount = voucherDiscount + shippingDiscount;
   const grandTotal = Math.max(0, subtotal + (selectedItems.length > 0 ? BASE_SHIPPING_FEE : 0) - totalDiscount);
@@ -475,16 +492,18 @@ export default function CartScreen({ navigation }) {
                       </View>
                     </View>
                     <Text style={styles.appliedDesc}>
-                      {appliedVoucher === 'SNACK30'
-                        ? 'Giảm 30.000đ cho đơn hàng từ 99K'
-                        : 'Ưu đãi món ngon SnackShop'}
+                      {appliedVoucherDesc || 'Ưu đãi món ngon SnackShop'}
                     </Text>
                   </View>
                 </View>
 
                 <TouchableOpacity
                   style={styles.removeVoucherBtn}
-                  onPress={() => setAppliedVoucher(null)}
+                  onPress={() => {
+                    setAppliedVoucher(null);
+                    setVoucherDiscountAmount(0);
+                    setAppliedVoucherDesc('');
+                  }}
                   activeOpacity={0.7}
                 >
                   <Text style={styles.removeVoucherText}>✕</Text>
@@ -496,7 +515,7 @@ export default function CartScreen({ navigation }) {
             <View style={styles.voucherInputRow}>
               <Text style={styles.sellIcon}>🏷️</Text>
               <TextInput
-                placeholder="Nhập mã ưu đãi khác..."
+                placeholder="Nhập mã ưu đãi (VD: WELCOME10)..."
                 placeholderTextColor={colors.textMuted}
                 value={voucherInput}
                 onChangeText={setVoucherInput}
@@ -506,9 +525,14 @@ export default function CartScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.applyBtn}
                 onPress={handleApplyVoucher}
+                disabled={voucherLoading}
                 activeOpacity={0.8}
               >
-                <Text style={styles.applyBtnText}>Áp dụng</Text>
+                {voucherLoading ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.applyBtnText}>Áp dụng</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>

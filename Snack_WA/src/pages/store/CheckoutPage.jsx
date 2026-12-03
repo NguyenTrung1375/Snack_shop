@@ -64,6 +64,7 @@ export default function CheckoutPage() {
 
     try {
       setCalcError('');
+      const sub = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
       const chiTiets = cartItems.map(item => ({
         maSanPham: item.maSanPham,
         soLuong: item.soLuong,
@@ -71,7 +72,7 @@ export default function CheckoutPage() {
 
       const res = await calculateTempOrder({
         maVoucher: codeToApply || undefined,
-        phiVanChuyen: 20000,
+        phiVanChuyen: sub >= 200000 ? 0 : 20000,
         chiTiets,
       });
 
@@ -124,12 +125,13 @@ export default function CheckoutPage() {
     }
 
     try {
+      const sub = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
       const payload = {
         tenNguoiNhan: values.tenNguoiNhan.trim(),
         sdtNguoiNhan: values.sdtNguoiNhan.trim(),
         diaChiGiaoHang: values.diaChiGiaoHang.trim(),
         ghiChu: values.ghiChu?.trim() || null,
-        phiVanChuyen: 20000,
+        phiVanChuyen: sub >= 200000 ? 0 : 20000,
         phuongThucThanhToan: values.phuongThucThanhToan || 'cod',
         maVoucher: appliedVoucher || undefined,
         chiTiets: cartItems.map(item => ({
@@ -185,8 +187,9 @@ export default function CheckoutPage() {
   const fallbackSubtotal = cartItems.reduce((acc, item) => acc + (item.thanhTien || (item.giaBan * item.soLuong)), 0);
   const subtotal = tempCalculation?.tienHang ?? fallbackSubtotal;
   const discount = tempCalculation?.tienGiamGia ?? 0;
-  const shippingFee = tempCalculation?.phiVanChuyen ?? 20000;
-  const totalAmount = tempCalculation?.tongTienThanhToan ?? (fallbackSubtotal + 20000);
+  const isFreeship = subtotal >= 200000;
+  const shippingFee = tempCalculation?.phiVanChuyen ?? (isFreeship ? 0 : 20000);
+  const totalAmount = tempCalculation?.tongTienThanhToan ?? (subtotal + shippingFee);
 
   return (
     <div style={{ maxWidth: 1160, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -478,8 +481,21 @@ export default function CheckoutPage() {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem' }}>
                   <Text type="secondary">Phí vận chuyển:</Text>
-                  <Text strong>{formatVnd(shippingFee)}</Text>
+                  {shippingFee === 0 ? (
+                    <span style={{ fontWeight: 800, color: '#16a34a' }}>
+                      <Text delete type="secondary" style={{ marginRight: 6, fontWeight: 400 }}>{formatVnd(20000)}</Text>
+                      0 ₫ (Freeship)
+                    </span>
+                  ) : (
+                    <Text strong>{formatVnd(shippingFee)}</Text>
+                  )}
                 </div>
+
+                {!isFreeship && (
+                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '6px 10px', fontSize: '0.8rem', color: '#9a3412' }}>
+                    🚚 Mua thêm {formatVnd(Math.max(0, 200000 - subtotal))} để được Freeship 20.000₫!
+                  </div>
+                )}
 
                 {discount > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem' }}>

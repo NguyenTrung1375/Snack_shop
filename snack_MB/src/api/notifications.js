@@ -23,3 +23,9 @@ export const markAsRead = async (id) => {
   return response.data?.data || response.data;
 };
 
+export const deleteNotification = async (id) => {
+  const response = await apiClient.delete(`/thong-bao/${id}`);
+  return response.data?.data || response.data;
+};
+
+

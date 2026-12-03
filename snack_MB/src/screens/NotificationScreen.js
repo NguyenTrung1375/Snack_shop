@@ -7,9 +7,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import { colors, spacing, borderRadius } from '../constants/theme';
-import { getNotifications, markAllAsRead, markAsRead } from '../api/notifications';
+import { getNotifications, markAllAsRead, markAsRead, deleteNotification } from '../api/notifications';
 import { useAuthStore } from '../store/authStore';
 
 const formatNotificationInfo = (item) => {
@@ -141,6 +142,26 @@ export default function NotificationScreen({ navigation }) {
     }
   };
 
+  const handleDelete = (item) => {
+    const id = item.maThongBao || item.id;
+    Alert.alert('Xóa thông báo', 'Bạn có chắc chắn muốn xóa thông báo này?', [
+      { text: 'Hủy', style: 'cancel' },
+      {
+        text: 'Xóa',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setNotifs((prev) => prev.filter((n) => (n.maThongBao || n.id) !== id));
+            await deleteNotification(id);
+          } catch (err) {
+            Alert.alert('Lỗi', 'Không thể xóa thông báo lúc này.');
+            fetchNotifs();
+          }
+        },
+      },
+    ]);
+  };
+
   const displayed =
     tab === 'unread' ? notifs.filter((n) => !n.daDoc) : notifs;
   const unreadCount = notifs.filter((n) => !n.daDoc).length;
@@ -256,7 +277,15 @@ export default function NotificationScreen({ navigation }) {
                     {!n.daDoc && <View style={styles.unreadDot} />}
                   </View>
                   <Text style={styles.notifBody}>{info.body}</Text>
-                  <Text style={styles.notifTime}>{dateStr}</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                    <Text style={styles.notifTime}>{dateStr}</Text>
+                    <TouchableOpacity
+                      onPress={() => handleDelete(n)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Text style={{ fontSize: 11, color: '#ef4444', fontWeight: '700' }}>🗑️ Xóa</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </TouchableOpacity>
             );

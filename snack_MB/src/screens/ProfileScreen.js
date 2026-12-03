@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,15 +10,50 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { useAuthStore } from '../store/authStore';
-import { getProfile } from '../api/auth';
+import { getProfile, refreshSession } from '../api/auth';
 import apiClient from '../api/client';
 import ServerConfigModal from '../components/ServerConfigModal';
 import { getRoleFlags } from '../utils/roles';
 
 export default function ProfileScreen({ navigation }) {
-  const { user, token, logout, updateUser } = useAuthStore();
+  const { user, token, sessionExpiresAt, logout, updateUser, extendSession } = useAuthStore();
   const [showServerModal, setShowServerModal] = useState(false);
+  const [timeLeftSec, setTimeLeftSec] = useState(0);
+  const [extending, setExtending] = useState(false);
   const { isAdmin, isManager } = getRoleFlags(user);
+
+  useEffect(() => {
+    if (!token || !sessionExpiresAt) {
+      setTimeLeftSec(0);
+      return;
+    }
+    const calc = () => Math.max(0, Math.floor((sessionExpiresAt - Date.now()) / 1000));
+    setTimeLeftSec(calc());
+    const timer = setInterval(() => {
+      const rem = calc();
+      setTimeLeftSec(rem);
+      if (rem <= 0) {
+        clearInterval(timer);
+        logout();
+        Alert.alert('Hết hạn phiên (15 phút)', 'Phiên làm việc đã kết thúc. Vui lòng đăng nhập lại.');
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [token, sessionExpiresAt, logout]);
+
+  const handleExtendSession = async () => {
+    try {
+      setExtending(true);
+      const res = await refreshSession();
+      await extendSession(res?.token || res?.accessToken);
+      Alert.alert('Thành công', 'Đã gia hạn thêm 15 phút cho phiên làm việc!');
+    } catch {
+      await extendSession();
+      Alert.alert('Thành công', 'Đã thiết lập lại phiên làm việc 15 phút!');
+    } finally {
+      setExtending(false);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -223,6 +258,12 @@ export default function ProfileScreen({ navigation }) {
               <Text style={styles.infoTitle}>Thông tin cá nhân</Text>
               <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>Cập nhật ✎</Text>
             </View>
+            {user.maNguoiDung ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Mã tài khoản:</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>{user.maNguoiDung}</Text>
+              </View>
+            ) : null}
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Họ và tên:</Text>
               <Text style={styles.infoValue}>
@@ -237,7 +278,53 @@ export default function ProfileScreen({ navigation }) {
               <Text style={styles.infoLabel}>Địa chỉ giao hàng:</Text>
               <Text style={styles.infoValue}>{user.diaChi || 'Chưa cập nhật'}</Text>
             </View>
+            {user.trangThai ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Trạng thái:</Text>
+                <Text style={[styles.infoValue, { color: user.trangThai === 'hoat_dong' ? '#16a34a' : '#dc2626' }]}>
+                  {user.trangThai === 'hoat_dong' ? 'Đang hoạt động' : 'Đã bị khóa'}
+                </Text>
+              </View>
+            ) : null}
+            {user.ngayTao ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Ngày tạo tài khoản:</Text>
+                <Text style={styles.infoValue}>
+                  {new Date(user.ngayTao).toLocaleDateString('vi-VN')}
+                </Text>
+              </View>
+            ) : null}
           </TouchableOpacity>
+        )}
+
+        {/* Session 15-min Widget */}
+        {token && timeLeftSec > 0 && (
+          <View style={styles.infoBox}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View>
+                <Text style={styles.infoTitle}>⏱️ Phiên làm việc bảo mật (15 phút)</Text>
+                <Text style={{ fontSize: 12, color: timeLeftSec <= 120 ? '#dc2626' : colors.textSecondary, marginTop: 2, fontWeight: '600' }}>
+                  Còn lại: {String(Math.floor(timeLeftSec / 60)).padStart(2, '0')}:{String(timeLeftSec % 60).padStart(2, '0')}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={{
+                  backgroundColor: '#fff7ed',
+                  borderWidth: 1,
+                  borderColor: colors.primary,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                }}
+                onPress={handleExtendSession}
+                disabled={extending}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                  {extending ? 'Đang gia hạn...' : '↻ Gia hạn'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         )}
 
         {/* App Info Box */}

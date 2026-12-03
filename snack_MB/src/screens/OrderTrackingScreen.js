@@ -7,11 +7,22 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Image,
+  Alert,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { colors, spacing, borderRadius } from '../constants/theme';
-import { getOrderDetail, getMyOrders } from '../api/orders';
+import { getOrderDetail, getMyOrders, cancelOrder } from '../api/orders';
 import ReviewModal from '../components/ReviewModal';
 import { formatVnd, getOrderStatusInfo } from '../utils/formatters';
+
+const CANCEL_REASONS = [
+  'Tôi muốn thay đổi món ăn',
+  'Tôi muốn đổi địa chỉ nhận hàng',
+  'Thời gian giao hàng không phù hợp',
+  'Tìm thấy giá rẻ hơn ở nơi khác',
+  'Khác',
+];
 
 export default function OrderTrackingScreen({ navigation, route }) {
   const orderId = route?.params?.orderId;
@@ -21,6 +32,28 @@ export default function OrderTrackingScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [selectedReviewItem, setSelectedReviewItem] = useState(null);
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
+  const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
+  const [customReason, setCustomReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+
+  const handleConfirmCancel = async () => {
+    if (!order?.maDonHang) return;
+    const finalReason =
+      cancelReason === 'Khác' ? customReason.trim() || 'Lý do khác' : cancelReason;
+    try {
+      setCancelling(true);
+      await cancelOrder(order.maDonHang, finalReason);
+      Alert.alert('Thành công', `Đã hủy đơn hàng #${order.maCode || ''} thành công!`);
+      setCancelModalVisible(false);
+      const fresh = await getOrderDetail(order.maDonHang);
+      if (fresh) setOrder(fresh);
+    } catch (err) {
+      Alert.alert('Lỗi', err.response?.data?.message || 'Không thể hủy đơn hàng này');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const handleOpenReview = (ct) => {
     setSelectedReviewItem({
@@ -274,6 +307,19 @@ export default function OrderTrackingScreen({ navigation, route }) {
         )}
 
         {/* Bottom Actions */}
+        {status === 'cho_xac_nhan' && (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: '#fef2f2', borderColor: '#fca5a5', borderWidth: 1, marginTop: 10 }]}
+            onPress={() => {
+              setCancelReason(CANCEL_REASONS[0]);
+              setCustomReason('');
+              setCancelModalVisible(true);
+            }}
+          >
+            <Text style={{ color: '#dc2626', fontWeight: '700' }}>✕ Hủy đơn hàng này</Text>
+          </TouchableOpacity>
+        )}
+
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
           <TouchableOpacity
             style={[styles.actionBtn, { backgroundColor: '#ffedd5', borderColor: colors.primary, borderWidth: 1 }]}
@@ -292,6 +338,67 @@ export default function OrderTrackingScreen({ navigation, route }) {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <Modal
+        visible={cancelModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCancelModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: spacing.lg }}>
+          <View style={{ width: '100%', backgroundColor: '#fff', borderRadius: borderRadius.xl, padding: spacing.lg }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#dc2626', marginBottom: 6 }}>
+              Xác nhận hủy đơn #{order?.maCode || ''}
+            </Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 10 }}>
+              Vui lòng chọn lý do hủy đơn:
+            </Text>
+            {CANCEL_REASONS.map((reason) => (
+              <TouchableOpacity
+                key={reason}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 7 }}
+                onPress={() => setCancelReason(reason)}
+              >
+                <Text style={{ fontSize: 16, marginRight: 8 }}>
+                  {cancelReason === reason ? '🔘' : '⚪'}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.text, flex: 1 }}>
+                  {reason === 'Khác' ? 'Lý do khác...' : reason}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            {cancelReason === 'Khác' && (
+              <TextInput
+                style={{ borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.md, padding: 10, minHeight: 68, marginTop: 8, textAlignVertical: 'top' }}
+                placeholder="Nhập lý do hủy của bạn..."
+                value={customReason}
+                onChangeText={setCustomReason}
+                multiline
+              />
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: '#f1f5f9' }]}
+                onPress={() => setCancelModalVisible(false)}
+                disabled={cancelling}
+              >
+                <Text style={{ color: colors.text, fontWeight: '700' }}>Đóng</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: '#dc2626' }]}
+                onPress={handleConfirmCancel}
+                disabled={cancelling}
+              >
+                {cancelling ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: '#fff', fontWeight: '700' }}>Xác nhận hủy</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <ReviewModal
         visible={reviewModalVisible}

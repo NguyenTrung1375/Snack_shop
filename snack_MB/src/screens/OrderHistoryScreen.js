@@ -7,16 +7,41 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { colors, spacing, borderRadius } from '../constants/theme';
-import { getMyOrders } from '../api/orders';
+import { getMyOrders, cancelOrder } from '../api/orders';
 import { useAuthStore } from '../store/authStore';
 import { formatVnd, getOrderStatusInfo } from '../utils/formatters';
 
+const STATUS_TABS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'cho_xac_nhan', label: 'Chờ xác nhận' },
+  { key: 'da_xac_nhan', label: 'Đã xác nhận' },
+  { key: 'dang_giao', label: 'Đang giao' },
+  { key: 'da_giao', label: 'Đã giao' },
+  { key: 'da_huy', label: 'Đã hủy' },
+];
+
+const CANCEL_REASONS = [
+  'Tôi muốn thay đổi món ăn',
+  'Tôi muốn đổi địa chỉ nhận hàng',
+  'Thời gian giao hàng không phù hợp',
+  'Tìm thấy giá rẻ hơn ở nơi khác',
+  'Khác',
+];
+
 export default function OrderHistoryScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
+  const [currentTab, setCurrentTab] = useState('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [cancelOrderTarget, setCancelOrderTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
+  const [customReason, setCustomReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
   const { token } = useAuthStore();
 
   const fetchOrders = useCallback(async () => {
@@ -29,7 +54,10 @@ export default function OrderHistoryScreen({ navigation }) {
 
     try {
       setLoading(true);
-      const res = await getMyOrders({ pageSize: 30 });
+      const res = await getMyOrders({
+        pageSize: 50,
+        trangThai: currentTab === 'all' ? undefined : currentTab,
+      });
       const items = res?.items || (Array.isArray(res) ? res : []);
       setOrders(items);
     } catch (err) {
@@ -38,7 +66,7 @@ export default function OrderHistoryScreen({ navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [token]);
+  }, [token, currentTab]);
 
   useEffect(() => {
     fetchOrders();
@@ -47,6 +75,29 @@ export default function OrderHistoryScreen({ navigation }) {
   const onRefresh = () => {
     setRefreshing(true);
     fetchOrders();
+  };
+
+  const handleOpenCancel = (order) => {
+    setCancelOrderTarget(order);
+    setCancelReason(CANCEL_REASONS[0]);
+    setCustomReason('');
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelOrderTarget) return;
+    const finalReason =
+      cancelReason === 'Khác' ? customReason.trim() || 'Lý do khác' : cancelReason;
+    try {
+      setCancelling(true);
+      await cancelOrder(cancelOrderTarget.maDonHang, finalReason);
+      Alert.alert('Thành công', `Đã hủy đơn hàng #${cancelOrderTarget.maCode || ''} thành công!`);
+      setCancelOrderTarget(null);
+      fetchOrders();
+    } catch (err) {
+      Alert.alert('Lỗi', err.response?.data?.message || 'Không thể hủy đơn hàng này');
+    } finally {
+      setCancelling(false);
+    }
   };
 
   return (
@@ -58,6 +109,31 @@ export default function OrderHistoryScreen({ navigation }) {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lịch sử đơn hàng của tôi</Text>
         <View style={{ width: 40 }} />
+      </View>
+
+      {/* Status Filter Tabs */}
+      <View style={{ marginBottom: 10 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: 8 }}
+        >
+          {STATUS_TABS.map((t) => {
+            const active = currentTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                style={[styles.filterTab, active && styles.filterTabActive]}
+                onPress={() => setCurrentTab(t.key)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView
@@ -87,6 +163,8 @@ export default function OrderHistoryScreen({ navigation }) {
         ) : (
           orders.map((item) => {
             const badge = getOrderStatusInfo(item.trangThaiDonHang);
+            const isPaid = item.trangThaiThanhToan === 'da_thanh_toan';
+            const canCancel = item.trangThaiDonHang === 'cho_xac_nhan';
             const dateStr = item.ngayTao ? new Date(item.ngayTao).toLocaleDateString('vi-VN') : '';
             return (
               <TouchableOpacity
@@ -105,8 +183,13 @@ export default function OrderHistoryScreen({ navigation }) {
                     <Text style={styles.orderCode}>#{item.maCode}</Text>
                     <Text style={styles.orderDate}>{dateStr}</Text>
                   </View>
-                  <View style={[styles.badge, { backgroundColor: badge.bg }]}>
-                    <Text style={[styles.badgeText, { color: badge.color }]}>{badge.label}</Text>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                      <Text style={[styles.badgeText, { color: badge.color }]}>{badge.label}</Text>
+                    </View>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: isPaid ? '#15803d' : '#c2410c' }}>
+                      {isPaid ? '✓ Đã thanh toán' : 'Chưa thanh toán'}
+                    </Text>
                   </View>
                 </View>
 
@@ -132,6 +215,14 @@ export default function OrderHistoryScreen({ navigation }) {
                     >
                       <Text style={styles.reviewBtnText}>⭐ Đánh giá món</Text>
                     </TouchableOpacity>
+                  ) : canCancel ? (
+                    <TouchableOpacity
+                      style={styles.cancelBtnSmall}
+                      onPress={() => handleOpenCancel(item)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.cancelBtnSmallText}>✕ Hủy đơn</Text>
+                    </TouchableOpacity>
                   ) : (
                     <View />
                   )}
@@ -146,6 +237,66 @@ export default function OrderHistoryScreen({ navigation }) {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Cancel Reason Modal */}
+      <Modal
+        visible={Boolean(cancelOrderTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCancelOrderTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              Xác nhận hủy đơn #{cancelOrderTarget?.maCode || ''}
+            </Text>
+            <Text style={styles.modalSub}>Vui lòng chọn lý do hủy đơn:</Text>
+            {CANCEL_REASONS.map((reason) => (
+              <TouchableOpacity
+                key={reason}
+                style={styles.reasonRow}
+                onPress={() => setCancelReason(reason)}
+              >
+                <Text style={{ fontSize: 16, marginRight: 8 }}>
+                  {cancelReason === reason ? '🔘' : '⚪'}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.text, flex: 1 }}>
+                  {reason === 'Khác' ? 'Lý do khác...' : reason}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            {cancelReason === 'Khác' && (
+              <TextInput
+                style={styles.reasonInput}
+                placeholder="Nhập lý do hủy của bạn..."
+                value={customReason}
+                onChangeText={setCustomReason}
+                multiline
+              />
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#f1f5f9' }]}
+                onPress={() => setCancelOrderTarget(null)}
+                disabled={cancelling}
+              >
+                <Text style={{ color: colors.text, fontWeight: '700' }}>Đóng</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#dc2626' }]}
+                onPress={handleConfirmCancel}
+                disabled={cancelling}
+              >
+                {cancelling ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: '#fff', fontWeight: '700' }}>Xác nhận hủy</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -287,6 +438,85 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 13,
+  },
+  filterTab: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  filterTabActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  filterTabTextActive: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  cancelBtnSmall: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: borderRadius.full,
+  },
+  cancelBtnSmallText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#fff',
+    borderRadius: borderRadius.xl,
+    padding: spacing.lg,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#dc2626',
+    marginBottom: 6,
+  },
+  modalSub: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginBottom: 10,
+  },
+  reasonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+  },
+  reasonInput: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    padding: 10,
+    minHeight: 68,
+    marginTop: 8,
+    textAlignVertical: 'top',
+  },
+  modalBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
   },
 });
 

@@ -32,16 +32,27 @@ export default function LoginScreen({ navigation }) {
   const [diaChi, setDiaChi] = useState('');
 
   const handleSubmit = async () => {
-    if (!email.trim() || !matKhau.trim()) {
+    const trimmedEmail = email.trim();
+    const trimmedPassword = matKhau.trim();
+    if (!trimmedEmail || !trimmedPassword) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập email và mật khẩu');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      Alert.alert('Email không hợp lệ', 'Vui lòng nhập đúng định dạng email');
       return;
     }
 
     try {
       setLoading(true);
       if (isRegister) {
-        if (!ten.trim()) {
-          Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên của bạn');
+        if (!hoLot.trim() || !ten.trim()) {
+          Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ họ lót và tên của bạn');
+          setLoading(false);
+          return;
+        }
+        if (trimmedPassword.length < 6) {
+          Alert.alert('Mật khẩu yếu', 'Mật khẩu tối thiểu 6 ký tự');
           setLoading(false);
           return;
         }
@@ -49,8 +60,8 @@ export default function LoginScreen({ navigation }) {
         const res = await register({
           hoLot: hoLot.trim(),
           ten: ten.trim(),
-          email: email.trim(),
-          matKhau: matKhau.trim(),
+          email: trimmedEmail,
+          matKhau: trimmedPassword,
           soDienThoai: soDienThoai.trim(),
           diaChi: diaChi.trim(),
         });
@@ -175,7 +186,7 @@ export default function LoginScreen({ navigation }) {
           {isRegister && (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.inputLabel}>Họ lót</Text>
+                <Text style={styles.inputLabel}>Họ lót *</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="Nguyễn"

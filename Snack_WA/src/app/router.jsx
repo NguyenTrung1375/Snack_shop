@@ -19,6 +19,7 @@ const ProductDetailPage = lazy(() => import('../pages/store/ProductDetailPage'))
 const CartPage = lazy(() => import('../pages/store/CartPage'));
 const CheckoutPage = lazy(() => import('../pages/store/CheckoutPage'));
 const OrderHistoryPage = lazy(() => import('../pages/store/OrderHistoryPage'));
+const OrderDetailPage = lazy(() => import('../pages/store/OrderDetailPage'));
 const ProfilePage = lazy(() => import('../pages/account/ProfilePage'));
 const NotificationPage = lazy(() => import('../pages/store/NotificationPage'));
 const UserListPage = lazy(() => import('../pages/admin/UserListPage'));
@@ -57,7 +58,7 @@ export default function AppRouter() {
       <Route path="gio-hang" element={<CustomerOnly><Load><CartPage /></Load></CustomerOnly>} />
       <Route path="thanh-toan" element={<CustomerOnly><Load><CheckoutPage /></Load></CustomerOnly>} />
       <Route path="don-hang" element={<CustomerOnly><Load><OrderHistoryPage /></Load></CustomerOnly>} />
-      <Route path="don-hang/:id" element={<CustomerOnly><Page title="Chi tiết đơn hàng" description="Thông tin giao hàng, lịch sử, hóa đơn và đánh giá." api="GET /api/don-hang/:id" /></CustomerOnly>} />
+      <Route path="don-hang/:id" element={<CustomerOnly><Load><OrderDetailPage /></Load></CustomerOnly>} />
       <Route path="tai-khoan" element={<RequireAuth><Load><ProfilePage /></Load></RequireAuth>} />
       <Route path="thong-bao" element={<RequireAuth><Load><NotificationPage /></Load></RequireAuth>} />
     </Route>

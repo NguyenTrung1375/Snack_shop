@@ -26,10 +26,13 @@ import {
   CarOutlined, 
   ExclamationCircleOutlined,
   EnvironmentOutlined,
-  UserOutlined
+  UserOutlined,
+  StarFilled,
+  EyeOutlined
 } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMyOrdersQuery, useCancelOrder } from '../../features/orders/hooks';
+import ReviewModal from '../../features/orders/ReviewModal';
 import { formatVnd, formatDate } from '../../shared/utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
@@ -53,6 +56,8 @@ export default function OrderHistoryPage() {
   const [selectedOrderToCancel, setSelectedOrderToCancel] = useState(null);
   const [cancelReason, setCancelReason] = useState('Tôi muốn thay đổi món ăn');
   const [customReason, setCustomReason] = useState('');
+  const [reviewItem, setReviewItem] = useState(null);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
   // Fetch orders
   const params = {
@@ -61,7 +66,7 @@ export default function OrderHistoryPage() {
     trangThai: currentTab === 'all' ? undefined : currentTab,
   };
 
-  const { data, isLoading } = useMyOrdersQuery(params);
+  const { data, isLoading, refetch } = useMyOrdersQuery(params);
   const { mutateAsync: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
   const orders = data?.items || [];
@@ -287,8 +292,30 @@ export default function OrderHistoryPage() {
                         </div>
                       </div>
 
-                      <div style={{ fontWeight: 800, fontSize: '1rem', color: '#dc2626', flexShrink: 0 }}>
-                        {formatVnd(detail.thanhTien || detail.donGia * detail.soLuong)}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ fontWeight: 800, fontSize: '1rem', color: '#dc2626', flexShrink: 0 }}>
+                          {formatVnd(detail.thanhTien || detail.donGia * detail.soLuong)}
+                        </div>
+                        {order.trangThaiDonHang === 'da_giao' && (
+                          detail.daDanhGia ? (
+                            <Tag color="green" style={{ margin: 0, fontWeight: 700, borderRadius: 6 }}>
+                              ✓ Đã đánh giá
+                            </Tag>
+                          ) : (
+                            <Button
+                              size="small"
+                              type="primary"
+                              icon={<StarFilled />}
+                              onClick={() => {
+                                setReviewItem(detail);
+                                setReviewModalOpen(true);
+                              }}
+                              style={{ background: '#f59e0b', borderColor: '#f59e0b', borderRadius: 8, fontWeight: 700 }}
+                            >
+                              Đánh giá
+                            </Button>
+                          )
+                        )}
                       </div>
                     </div>
                   ))}
@@ -332,7 +359,7 @@ export default function OrderHistoryPage() {
                       </div>
 
                       {/* Action buttons */}
-                      <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                      <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
                         {canCancel && (
                           <Button
                             danger
@@ -342,6 +369,29 @@ export default function OrderHistoryPage() {
                             Hủy đơn hàng
                           </Button>
                         )}
+                        {order.trangThaiDonHang === 'da_giao' && (order.chiTiets || []).some((ct) => !ct.daDanhGia) && (
+                          <Button
+                            type="primary"
+                            icon={<StarFilled />}
+                            onClick={() => {
+                              const firstUnrated = (order.chiTiets || []).find((ct) => !ct.daDanhGia);
+                              if (firstUnrated) {
+                                setReviewItem(firstUnrated);
+                                setReviewModalOpen(true);
+                              }
+                            }}
+                            style={{ borderRadius: 8, fontWeight: 700, background: '#f59e0b', borderColor: '#f59e0b' }}
+                          >
+                            Đánh giá đơn hàng
+                          </Button>
+                        )}
+                        <Button
+                          icon={<EyeOutlined />}
+                          onClick={() => navigate(`/don-hang/${order.maDonHang}`)}
+                          style={{ borderRadius: 8, fontWeight: 600 }}
+                        >
+                          Xem chi tiết
+                        </Button>
                         <Button
                           type="default"
                           onClick={() => navigate('/san-pham')}
@@ -418,6 +468,13 @@ export default function OrderHistoryPage() {
           )}
         </div>
       </Modal>
+
+      <ReviewModal
+        open={reviewModalOpen}
+        item={reviewItem}
+        onClose={() => setReviewModalOpen(false)}
+        onSuccess={() => refetch()}
+      />
     </div>
   );
 }

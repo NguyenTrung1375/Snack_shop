@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 import { getRoleFlags } from '../utils/roles';
+import { getUnreadCount } from '../api/notifications';
 
 export default function AppHeader({
   navigation,
@@ -17,7 +18,25 @@ export default function AppHeader({
   const insets = useSafeAreaInsets();
   const cartCount = useCartStore((s) => s.cartCount);
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const { isAdmin, isManager } = getRoleFlags(user);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadUnread = useCallback(() => {
+    if (!token) {
+      setUnreadCount(0);
+      return;
+    }
+    getUnreadCount()
+      .then((count) => setUnreadCount(Number(count) || 0))
+      .catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    loadUnread();
+    const unsubscribe = navigation?.addListener?.('focus', loadUnread);
+    return unsubscribe;
+  }, [navigation, loadUnread]);
 
   return (
     <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top, 12) }]}>
@@ -113,7 +132,13 @@ export default function AppHeader({
             activeOpacity={0.7}
           >
             <Text style={{ fontSize: 18 }}>🔔</Text>
-            <View style={styles.dotBadge} />
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
 
           {/* User Profile Avatar */}

@@ -347,7 +347,9 @@ export default function HomeScreen({ navigation }) {
               <Text style={{ fontSize: 18 }}>🎟️</Text>
               <View style={styles.voucherTextCol}>
                 <Text style={styles.voucherTitle}>
-                  Giảm 20K <Text style={styles.voucherSub}>đơn 199K • Mã: </Text>
+                  Giảm 10% <Text style={styles.voucherSub}>đơn 100K • Mã: </Text>
+                  <Text style={styles.voucherCode}>WELCOME10</Text>
+                  <Text style={styles.voucherSub}> / </Text>
                   <Text style={styles.voucherCode}>SNACK20</Text>
                 </Text>
               </View>
@@ -356,7 +358,7 @@ export default function HomeScreen({ navigation }) {
               style={[styles.saveVoucherBtn, voucherSaved && styles.savedVoucherBtn]}
               onPress={() => {
                 setVoucherSaved(true);
-                Alert.alert('Thành công', 'Đã lưu mã ưu đãi SNACK20 vào ví của bạn!');
+                Alert.alert('Thành công', 'Đã lưu mã ưu đãi WELCOME10 & SNACK20 vào ví của bạn!');
               }}
               activeOpacity={0.8}
             >
