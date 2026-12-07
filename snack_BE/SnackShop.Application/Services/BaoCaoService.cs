@@ -39,9 +39,22 @@ public class BaoCaoService : IBaoCaoService
         return conn;
     }
 
-    private static DateTime ToUtcStartOfDay(DateTime d) => DateTime.SpecifyKind(d.Date, DateTimeKind.Utc);
+    private static DateTime ToVnDate(DateTime d) => d.Kind switch
+    {
+        DateTimeKind.Utc => d.AddHours(7).Date,
+        DateTimeKind.Local => d.ToUniversalTime().AddHours(7).Date,
+        _ => d.Date
+    };
 
-    private static DateTime ToUtcEndOfDay(DateTime d) => DateTime.SpecifyKind(d.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
+    private static DateTime ToUtcStartOfDay(DateTime d) =>
+        DateTime.SpecifyKind(ToVnDate(d).AddHours(-7), DateTimeKind.Utc);
+
+    private static DateTime ToUtcExclusiveEndOfDay(DateTime d) =>
+        DateTime.SpecifyKind(ToVnDate(d).AddDays(1).AddHours(-7), DateTimeKind.Utc);
+
+    private static DateTime ToLocalStartOfDay(DateTime d) => ToVnDate(d);
+
+    private static DateTime ToLocalExclusiveEndOfDay(DateTime d) => ToVnDate(d).AddDays(1);
 
     private static void AddParameter(DbCommand cmd, string name, object value)
     {
@@ -56,7 +69,9 @@ public class BaoCaoService : IBaoCaoService
         if (tuNgay.HasValue && denNgay.HasValue)
         {
             AddParameter(cmd, "@start", ToUtcStartOfDay(tuNgay.Value));
-            AddParameter(cmd, "@end", ToUtcEndOfDay(denNgay.Value));
+            AddParameter(cmd, "@end", ToUtcExclusiveEndOfDay(denNgay.Value));
+            AddParameter(cmd, "@startLocal", ToLocalStartOfDay(tuNgay.Value));
+            AddParameter(cmd, "@endLocal", ToLocalExclusiveEndOfDay(denNgay.Value));
         }
         else
         {
@@ -119,15 +134,19 @@ public class BaoCaoService : IBaoCaoService
         // Trường hợp 1: Có lọc theo khoảng ngày tuNgay - denNgay
         if (tuNgay.HasValue && denNgay.HasValue)
         {
+            var startDate = ToVnDate(tuNgay.Value);
+            var endDate = ToVnDate(denNgay.Value);
             var start = ToUtcStartOfDay(tuNgay.Value);
-            var end = ToUtcEndOfDay(denNgay.Value);
-            var totalDays = (denNgay.Value.Date - tuNgay.Value.Date).TotalDays;
+            var endExclusive = ToUtcExclusiveEndOfDay(denNgay.Value);
+            var localStart = ToLocalStartOfDay(tuNgay.Value);
+            var localEndExclusive = ToLocalExclusiveEndOfDay(denNgay.Value);
+            var totalDays = (endDate - startDate).TotalDays;
 
             if (totalDays <= 31)
             {
-                // Thống kê theo từng ngày trong kỳ
+                // Thống kê theo từng ngày trong kỳ (theo giờ Việt Nam)
                 var dailyDict = new Dictionary<string, ChiTietThuChiThangItemDto>();
-                for (var d = tuNgay.Value.Date; d <= denNgay.Value.Date; d = d.AddDays(1))
+                for (var d = startDate; d <= endDate; d = d.AddDays(1))
                 {
                     var key = d.ToString("yyyy-MM-dd");
                     dailyDict[key] = new ChiTietThuChiThangItemDto
@@ -145,46 +164,48 @@ public class BaoCaoService : IBaoCaoService
                     (r, idx) => r.GetString(idx),
                     @"
                         SELECT 
-                            DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m-%d') AS ngay,
+                            DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
                             COALESCE(SUM(tong_tien), 0) AS thu
                         FROM hoa_don
-                        WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don <= @end
-                        GROUP BY DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m-%d');",
+                        WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
+                        GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d');",
                     @"
                         SELECT 
                             DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m-%d') AS ngay,
                             COALESCE(SUM(tong_tien), 0) AS chi
                         FROM don_nhap_hang
-                        WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @start AND COALESCE(ngay_nhap_kho, ngay_tao) <= @end
+                        WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @startLocal AND COALESCE(ngay_nhap_kho, ngay_tao) < @endLocal
                         GROUP BY DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m-%d');",
                     @"
                         SELECT 
-                            DATE_FORMAT(ngay_tao, '%Y-%m-%d') AS ngay,
+                            DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
                             COUNT(0) AS so_don
                         FROM don_hang
-                        WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao <= @end
-                        GROUP BY DATE_FORMAT(ngay_tao, '%Y-%m-%d');",
+                        WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao < @end
+                        GROUP BY DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m-%d');",
                     cmd =>
                     {
                         AddParameter(cmd, "@start", start);
-                        AddParameter(cmd, "@end", end);
+                        AddParameter(cmd, "@end", endExclusive);
+                        AddParameter(cmd, "@startLocal", localStart);
+                        AddParameter(cmd, "@endLocal", localEndExclusive);
                     },
                     cancellationToken);
 
-                return FinalizeThuChiTheoThang(tuNgay.Value.Year, start, end, dailyDict.Values.ToList());
+                return FinalizeThuChiTheoThang(startDate.Year, start, endExclusive.AddTicks(-1), dailyDict.Values.ToList());
             }
 
-            // Thống kê theo tháng giữa tuNgay và denNgay
+            // Thống kê theo tháng giữa tuNgay và denNgay (theo giờ Việt Nam)
             var monthDict = new Dictionary<string, ChiTietThuChiThangItemDto>();
-            var cur = new DateTime(tuNgay.Value.Year, tuNgay.Value.Month, 1);
-            var endMonth = new DateTime(denNgay.Value.Year, denNgay.Value.Month, 1);
+            var cur = new DateTime(startDate.Year, startDate.Month, 1);
+            var endMonth = new DateTime(endDate.Year, endDate.Month, 1);
             while (cur <= endMonth)
             {
                 var key = cur.ToString("yyyy-MM");
                 monthDict[key] = new ChiTietThuChiThangItemDto
                 {
                     Thang = cur.Month,
-                    NhanHienThi = tuNgay.Value.Year == denNgay.Value.Year ? $"T{cur.Month}" : $"T{cur.Month}/{cur.Year % 100}",
+                    NhanHienThi = startDate.Year == endDate.Year ? $"T{cur.Month}" : $"T{cur.Month}/{cur.Year % 100}",
                     NhanDayDu = $"Tháng {cur.Month}/{cur.Year}"
                 };
                 cur = cur.AddMonths(1);
@@ -197,36 +218,38 @@ public class BaoCaoService : IBaoCaoService
                 (r, idx) => r.GetString(idx),
                 @"
                     SELECT 
-                        DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m') AS thang_nam,
+                        DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m') AS thang_nam,
                         COALESCE(SUM(tong_tien), 0) AS thu
                     FROM hoa_don
-                    WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don <= @end
-                    GROUP BY DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m');",
+                    WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
+                    GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m');",
                 @"
                     SELECT 
                         DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m') AS thang_nam,
                         COALESCE(SUM(tong_tien), 0) AS chi
                     FROM don_nhap_hang
-                    WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @start AND COALESCE(ngay_nhap_kho, ngay_tao) <= @end
+                    WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @startLocal AND COALESCE(ngay_nhap_kho, ngay_tao) < @endLocal
                     GROUP BY DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m');",
                 @"
                     SELECT 
-                        DATE_FORMAT(ngay_tao, '%Y-%m') AS thang_nam,
+                        DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m') AS thang_nam,
                         COUNT(0) AS so_don
                     FROM don_hang
-                    WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao <= @end
-                    GROUP BY DATE_FORMAT(ngay_tao, '%Y-%m');",
+                    WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao < @end
+                    GROUP BY DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m');",
                 cmd =>
                 {
                     AddParameter(cmd, "@start", start);
-                    AddParameter(cmd, "@end", end);
+                    AddParameter(cmd, "@end", endExclusive);
+                    AddParameter(cmd, "@startLocal", localStart);
+                    AddParameter(cmd, "@endLocal", localEndExclusive);
                 },
                 cancellationToken);
 
-            return FinalizeThuChiTheoThang(tuNgay.Value.Year, start, end, monthDict.Values.ToList());
+            return FinalizeThuChiTheoThang(startDate.Year, start, endExclusive.AddTicks(-1), monthDict.Values.ToList());
         }
 
-        // Trường hợp 2: Theo năm (12 tháng cố định)
+        // Trường hợp 2: Theo năm (12 tháng cố định, theo giờ Việt Nam)
         var monthlyDict = new Dictionary<int, ChiTietThuChiThangItemDto>();
         for (int m = 1; m <= 12; m++)
         {
@@ -245,11 +268,11 @@ public class BaoCaoService : IBaoCaoService
             (r, idx) => r.GetInt32(idx),
             @"
                 SELECT 
-                    MONTH(ngay_xuat_hoa_don) AS thang,
+                    MONTH(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
                     COALESCE(SUM(tong_tien), 0) AS thu
                 FROM hoa_don
-                WHERE YEAR(ngay_xuat_hoa_don) = @nam
-                GROUP BY MONTH(ngay_xuat_hoa_don);",
+                WHERE YEAR(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam
+                GROUP BY MONTH(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
             @"
                 SELECT 
                     MONTH(COALESCE(ngay_nhap_kho, ngay_tao)) AS thang,
@@ -259,11 +282,11 @@ public class BaoCaoService : IBaoCaoService
                 GROUP BY MONTH(COALESCE(ngay_nhap_kho, ngay_tao));",
             @"
                 SELECT 
-                    MONTH(ngay_tao) AS thang,
+                    MONTH(DATE_ADD(ngay_tao, INTERVAL 7 HOUR)) AS thang,
                     COUNT(0) AS so_don
                 FROM don_hang
-                WHERE trang_thai_don_hang = 'da_giao' AND YEAR(ngay_tao) = @nam
-                GROUP BY MONTH(ngay_tao);",
+                WHERE trang_thai_don_hang = 'da_giao' AND YEAR(DATE_ADD(ngay_tao, INTERVAL 7 HOUR)) = @nam
+                GROUP BY MONTH(DATE_ADD(ngay_tao, INTERVAL 7 HOUR));",
             cmd => AddParameter(cmd, "@nam", targetYear),
             cancellationToken);
 
@@ -370,7 +393,7 @@ public class BaoCaoService : IBaoCaoService
 
         string whereClause = " WHERE dh.trang_thai_don_hang <> 'da_huy' ";
         if (tuNgay.HasValue) whereClause += " AND dh.ngay_tao >= @start ";
-        if (denNgay.HasValue) whereClause += " AND dh.ngay_tao <= @end ";
+        if (denNgay.HasValue) whereClause += " AND dh.ngay_tao < @end ";
 
         // SQL đếm tổng số sản phẩm đã phát sinh doanh số
         using var countCmd = conn.CreateCommand();
@@ -381,7 +404,7 @@ public class BaoCaoService : IBaoCaoService
             {whereClause};";
 
         if (tuNgay.HasValue) AddParameter(countCmd, "@start", ToUtcStartOfDay(tuNgay.Value));
-        if (denNgay.HasValue) AddParameter(countCmd, "@end", ToUtcEndOfDay(denNgay.Value));
+        if (denNgay.HasValue) AddParameter(countCmd, "@end", ToUtcExclusiveEndOfDay(denNgay.Value));
 
         var totalObj = await countCmd.ExecuteScalarAsync(cancellationToken);
         int total = Convert.ToInt32(totalObj ?? 0);
@@ -393,7 +416,7 @@ public class BaoCaoService : IBaoCaoService
                 sp.ma_san_pham,
                 sp.ten_san_pham,
                 CAST(COALESCE(SUM(ct.so_luong), 0) AS SIGNED) AS tong_so_luong_ban,
-                COALESCE(SUM(ct.thanh_tien), 0) AS tong_doanh_thu
+                COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS tong_doanh_thu
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang dh ON dh.ma_don_hang = ct.ma_don_hang
             INNER JOIN san_pham sp ON sp.ma_san_pham = ct.ma_san_pham
@@ -403,7 +426,7 @@ public class BaoCaoService : IBaoCaoService
             LIMIT @size OFFSET @offset;";
 
         if (tuNgay.HasValue) AddParameter(cmd, "@start", ToUtcStartOfDay(tuNgay.Value));
-        if (denNgay.HasValue) AddParameter(cmd, "@end", ToUtcEndOfDay(denNgay.Value));
+        if (denNgay.HasValue) AddParameter(cmd, "@end", ToUtcExclusiveEndOfDay(denNgay.Value));
         AddParameter(cmd, "@size", size);
         AddParameter(cmd, "@offset", offset);
 
@@ -453,8 +476,8 @@ public class BaoCaoService : IBaoCaoService
 
         if (denNgay.HasValue)
         {
-            sql += " AND h.ngay_xuat_hoa_don <= @end ";
-            AddParameter(cmd, "@end", ToUtcEndOfDay(denNgay.Value));
+            sql += " AND h.ngay_xuat_hoa_don < @end ";
+            AddParameter(cmd, "@end", ToUtcExclusiveEndOfDay(denNgay.Value));
         }
 
         sql += @"
@@ -497,23 +520,23 @@ public class BaoCaoService : IBaoCaoService
     public async Task<ThongKeTheoKhoangNgayDto> GetThongKeTheoKhoangNgayAsync(DateTime tuNgay, DateTime denNgay, CancellationToken cancellationToken = default)
     {
         var start = ToUtcStartOfDay(tuNgay);
-        var end = ToUtcEndOfDay(denNgay);
+        var endExclusive = ToUtcExclusiveEndOfDay(denNgay);
 
         var conn = await GetOpenConnectionAsync(cancellationToken);
 
-        // 1. Gom nhóm doanh thu theo từng ngày trong khoảng để vẽ biểu đồ
+        // 1. Gom nhóm doanh thu theo từng ngày trong khoảng để vẽ biểu đồ (theo giờ Việt Nam)
         using var cmdDaily = conn.CreateCommand();
         cmdDaily.CommandText = @"
             SELECT 
-                DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m-%d') AS ngay,
+                DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
                 COUNT(0) AS so_hoa_don,
                 COALESCE(SUM(tong_tien), 0) AS doanh_thu
             FROM hoa_don
-            WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don <= @end
-            GROUP BY DATE_FORMAT(ngay_xuat_hoa_don, '%Y-%m-%d')
+            WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
+            GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d')
             ORDER BY ngay ASC;";
         AddParameter(cmdDaily, "@start", start);
-        AddParameter(cmdDaily, "@end", end);
+        AddParameter(cmdDaily, "@end", endExclusive);
 
         var dailyList = new List<DoanhThuTheoNgayItemDto>();
         using (var readerDaily = await cmdDaily.ExecuteReaderAsync(cancellationToken))
@@ -537,7 +560,7 @@ public class BaoCaoService : IBaoCaoService
                 h.so_hoa_don,
                 COALESCE(d.ma_code, 'N/A') AS ma_code_don_hang,
                 COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_kh.ho_lot, ''), ' ', COALESCE(u_kh.ten, ''))), ''), d.ten_nguoi_nhan, 'Khách hàng') AS ten_khach_hang,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_nv.ho_lot, ''), ' ', COALESCE(u_nv.ten, ''))), ''), 'Tự động (Hệ thống)') AS ten_nhan_vien,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_nv.ho_lot, ''), ' ', COALESCE(u_nv.ten, ''))), ''), 'Chưa ghi nhận nhân viên') AS ten_nhan_vien,
                 h.tong_tien,
                 h.ngay_xuat_hoa_don
             FROM hoa_don h
@@ -546,11 +569,11 @@ public class BaoCaoService : IBaoCaoService
             LEFT JOIN nguoi_dung u_kh ON k.ma_nguoi_dung = u_kh.ma_nguoi_dung
             LEFT JOIN nhan_vien nv ON h.ma_nhan_vien = nv.ma_nguoi_dung
             LEFT JOIN nguoi_dung u_nv ON nv.ma_nguoi_dung = u_nv.ma_nguoi_dung
-            WHERE h.ngay_xuat_hoa_don >= @start AND h.ngay_xuat_hoa_don <= @end
+            WHERE h.ngay_xuat_hoa_don >= @start AND h.ngay_xuat_hoa_don < @end
             ORDER BY h.ngay_xuat_hoa_don DESC;";
 
         AddParameter(cmd, "@start", start);
-        AddParameter(cmd, "@end", end);
+        AddParameter(cmd, "@end", endExclusive);
 
         var list = new List<HoaDonThongKeItemDto>();
         decimal grandTotal = 0;
@@ -576,7 +599,7 @@ public class BaoCaoService : IBaoCaoService
         return new ThongKeTheoKhoangNgayDto
         {
             TuNgay = start,
-            DenNgay = end,
+            DenNgay = endExclusive.AddTicks(-1),
             TongSoHoaDon = list.Count,
             TongDoanhThu = grandTotal,
             DoanhThuTheoNgay = dailyList,
@@ -592,18 +615,18 @@ public class BaoCaoService : IBaoCaoService
         var conn = await GetOpenConnectionAsync(cancellationToken);
         var hasRange = tuNgay.HasValue && denNgay.HasValue;
 
-        // 1. Câu truy vấn SQL lấy tổng thu Hóa đơn (Thu) theo từng Quý trong năm hoặc khoảng ngày
+        // 1. Câu truy vấn SQL lấy tổng thu Hóa đơn (Thu) theo từng Quý trong năm hoặc khoảng ngày (giờ VN)
         using var cmdThu = conn.CreateCommand();
         var thuFilter = hasRange
-            ? "ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don <= @end"
-            : "YEAR(ngay_xuat_hoa_don) = @nam";
+            ? "ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end"
+            : "YEAR(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam";
         cmdThu.CommandText = $@"
             SELECT 
-                QUARTER(ngay_xuat_hoa_don) AS quy,
+                QUARTER(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS quy,
                 COALESCE(SUM(tong_tien), 0) AS tong_thu
             FROM hoa_don
             WHERE {thuFilter}
-            GROUP BY QUARTER(ngay_xuat_hoa_don);";
+            GROUP BY QUARTER(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR));";
         AddPeriodParameters(cmdThu, nam, tuNgay, denNgay);
 
         var (thuQ1, thuQ2, thuQ3, thuQ4) = await ReadQuarterTotalsAsync(cmdThu, "tong_thu", cancellationToken);
@@ -612,7 +635,7 @@ public class BaoCaoService : IBaoCaoService
         // 2. Câu truy vấn SQL lấy tổng chi Phiếu nhập hàng (Chi) theo từng Quý trong năm hoặc khoảng ngày
         using var cmdChi = conn.CreateCommand();
         var chiFilter = hasRange
-            ? "COALESCE(ngay_nhap_kho, ngay_tao) >= @start AND COALESCE(ngay_nhap_kho, ngay_tao) <= @end"
+            ? "COALESCE(ngay_nhap_kho, ngay_tao) >= @startLocal AND COALESCE(ngay_nhap_kho, ngay_tao) < @endLocal"
             : "YEAR(COALESCE(ngay_nhap_kho, ngay_tao)) = @nam";
         cmdChi.CommandText = $@"
             SELECT 
@@ -727,12 +750,12 @@ public class BaoCaoService : IBaoCaoService
         if (tuNgay.HasValue && denNgay.HasValue)
         {
             start = ToUtcStartOfDay(tuNgay.Value);
-            end = ToUtcEndOfDay(denNgay.Value);
-            joinCondition = "h.ngay_xuat_hoa_don >= @start AND h.ngay_xuat_hoa_don <= @end";
+            end = ToUtcExclusiveEndOfDay(denNgay.Value);
+            joinCondition = "h.ngay_xuat_hoa_don >= @start AND h.ngay_xuat_hoa_don < @end";
         }
         else
         {
-            joinCondition = "YEAR(h.ngay_xuat_hoa_don) = @nam";
+            joinCondition = "YEAR(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam";
         }
         AddPeriodParameters(cmd, nam, tuNgay, denNgay);
 
@@ -740,10 +763,10 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 nv.ma_nguoi_dung AS ma_nhan_vien,
                 COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Nhân viên') AS ten_nhan_vien,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 1 THEN h.tong_tien ELSE 0 END), 0) AS q1,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 2 THEN h.tong_tien ELSE 0 END), 0) AS q2,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 3 THEN h.tong_tien ELSE 0 END), 0) AS q3,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 4 THEN h.tong_tien ELSE 0 END), 0) AS q4,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 1 THEN h.tong_tien ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 2 THEN h.tong_tien ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 3 THEN h.tong_tien ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 4 THEN h.tong_tien ELSE 0 END), 0) AS q4,
                 COALESCE(SUM(h.tong_tien), 0) AS tong_cong
             FROM nhan_vien nv
             INNER JOIN nguoi_dung u ON nv.ma_nguoi_dung = u.ma_nguoi_dung
@@ -902,23 +925,24 @@ public class BaoCaoService : IBaoCaoService
         var conn = await GetOpenConnectionAsync(cancellationToken);
         using var cmd = conn.CreateCommand();
 
-        // SQL: Gom doanh thu từng món ăn vặt theo từng Quý trong năm
+        // SQL: Gom tiền hàng từng món ăn vặt theo từng Quý trong năm (đơn đã giao có hóa đơn, theo ngày xuất HĐ giờ VN)
         cmd.CommandText = @"
             SELECT 
                 sp.ma_san_pham,
                 sp.ten_san_pham,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 1 THEN ct.thanh_tien ELSE 0 END), 0) AS q1,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 2 THEN ct.thanh_tien ELSE 0 END), 0) AS q2,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 3 THEN ct.thanh_tien ELSE 0 END), 0) AS q3,
-                COALESCE(SUM(CASE WHEN QUARTER(h.ngay_xuat_hoa_don) = 4 THEN ct.thanh_tien ELSE 0 END), 0) AS q4,
-                COALESCE(SUM(ct.thanh_tien), 0) AS tong_cong
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 1 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 2 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 3 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 4 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q4,
+                COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS tong_cong
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang d ON ct.ma_don_hang = d.ma_don_hang
             INNER JOIN hoa_don h ON d.ma_don_hang = h.ma_don_hang
             INNER JOIN san_pham sp ON ct.ma_san_pham = sp.ma_san_pham
-            WHERE YEAR(h.ngay_xuat_hoa_don) = @nam
+            WHERE d.trang_thai_don_hang = 'da_giao'
+              AND YEAR(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
-            ORDER BY tong_cong DESC, sp.ten_san_pham, sp.ma_san_pham;";
+            ORDER BY tong_cong DESC, sp.ma_san_pham;";
 
         AddParameter(cmd, "@nam", nam);
 
@@ -958,6 +982,327 @@ public class BaoCaoService : IBaoCaoService
     }
 
     // =========================================================================
+    // 7b. BÁO CÁO PHÂN TÍCH DOANH THU THEO KỲ (SẢN PHẨM / NHÂN VIÊN / KHÁCH HÀNG)
+    // =========================================================================
+    private static readonly string[] ChartColorPalette =
+    [
+        "#ea580c", "#0284c7", "#16a34a", "#9333ea",
+        "#d97706", "#dc2626", "#0d9488", "#4f46e5",
+        "#db2777", "#65a30d", "#0891b2", "#c026d3",
+        "#b45309", "#15803d", "#1d4ed8", "#be123c"
+    ];
+
+    private static string GetDeterministicColor(string key)
+    {
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (char c in key)
+            {
+                hash ^= c;
+                hash *= 16777619;
+            }
+            return ChartColorPalette[hash % (uint)ChartColorPalette.Length];
+        }
+    }
+
+    private static string ShortenLabel(string text, int maxLength = 16)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var trimmed = text.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed.Substring(0, maxLength - 1).TrimEnd() + "…";
+    }
+
+    public async Task<BaoCaoPhanTichTheoKyDto> GetPhanTichTheoKyAsync(
+        int? nam = null,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetYear = nam ?? DateTime.UtcNow.AddHours(7).Year;
+        var normalizedXemTheo = (xemTheo ?? "san_pham").Trim().ToLowerInvariant() switch
+        {
+            "nhan_vien" or "nhanvien" or "employee" => "nhan_vien",
+            "khach_hang" or "khachhang" or "customer" => "khach_hang",
+            _ => "san_pham"
+        };
+        var normalizedKy = (kyBaoCao ?? "quy").Trim().ToLowerInvariant() switch
+        {
+            "nam" or "year" => "nam",
+            "thang" or "month" => "thang",
+            _ => "quy"
+        };
+        var normalizedHienThi = (hienThi ?? "top_10").Trim().ToLowerInvariant() switch
+        {
+            "top_20" or "top20" or "20" => "top_20",
+            "tat_ca" or "tatca" or "all" or "0" => "tat_ca",
+            _ => "top_10"
+        };
+
+        var kyList = normalizedKy switch
+        {
+            "nam" => new List<KyBaoCaoMetaDto>
+            {
+                new() { Key = "nam", Label = $"Năm {targetYear}", FullLabel = $"Năm {targetYear}" }
+            },
+            "thang" => Enumerable.Range(1, 12)
+                .Select(m => new KyBaoCaoMetaDto
+                {
+                    Key = $"t{m}",
+                    Label = $"T{m}",
+                    FullLabel = $"Tháng {m}/{targetYear}"
+                })
+                .ToList(),
+            _ => Enumerable.Range(1, 4)
+                .Select(q => new KyBaoCaoMetaDto
+                {
+                    Key = $"q{q}",
+                    Label = $"Q{q}",
+                    FullLabel = $"Quý {q} (Q{q})"
+                })
+                .ToList()
+        };
+
+        var nhanChiTieu = normalizedXemTheo switch
+        {
+            "nhan_vien" => "Tiền hóa đơn theo nhân viên",
+            "khach_hang" => "Tiền hóa đơn theo khách hàng",
+            _ => "Tiền hàng theo sản phẩm"
+        };
+
+        var startUtc = new DateTime(targetYear, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
+        var endUtc = new DateTime(targetYear + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
+
+        var conn = await GetOpenConnectionAsync(cancellationToken);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = normalizedXemTheo switch
+        {
+            "nhan_vien" => @"
+                SELECT
+                    COALESCE(CAST(h.ma_nhan_vien AS CHAR(36)), 'chua_ghi_nhan') AS ma_doi_tuong,
+                    CASE
+                        WHEN h.ma_nhan_vien IS NULL THEN 'Chưa ghi nhận nhân viên'
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Chưa ghi nhận nhân viên')
+                    END AS ten_doi_tuong,
+                    MAX(u.email) AS thong_tin_phu,
+                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    COALESCE(SUM(h.tong_tien), 0) AS gia_tri,
+                    COUNT(*) AS so_hoa_don,
+                    COALESCE(SUM((SELECT SUM(ct.so_luong) FROM chi_tiet_don_hang ct
+                                  WHERE ct.ma_don_hang = h.ma_don_hang)), 0) AS so_luong
+                FROM hoa_don h
+                LEFT JOIN nhan_vien nv ON h.ma_nhan_vien = nv.ma_nguoi_dung
+                LEFT JOIN nguoi_dung u ON nv.ma_nguoi_dung = u.ma_nguoi_dung
+                WHERE h.ngay_xuat_hoa_don >= @startUtc
+                  AND h.ngay_xuat_hoa_don < @endUtc
+                GROUP BY
+                    COALESCE(CAST(h.ma_nhan_vien AS CHAR(36)), 'chua_ghi_nhan'),
+                    CASE
+                        WHEN h.ma_nhan_vien IS NULL THEN 'Chưa ghi nhận nhân viên'
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Chưa ghi nhận nhân viên')
+                    END,
+                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
+            "khach_hang" => @"
+                SELECT
+                    CAST(d.ma_khach_hang AS CHAR(36)) AS ma_doi_tuong,
+                    COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_doi_tuong,
+                    COALESCE(u.so_dien_thoai, MAX(d.sdt_nguoi_nhan)) AS thong_tin_phu,
+                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    COALESCE(SUM(h.tong_tien), 0) AS gia_tri,
+                    COUNT(*) AS so_hoa_don,
+                    COALESCE(SUM((SELECT SUM(ct.so_luong) FROM chi_tiet_don_hang ct
+                                  WHERE ct.ma_don_hang = h.ma_don_hang)), 0) AS so_luong
+                FROM hoa_don h
+                INNER JOIN don_hang d ON h.ma_don_hang = d.ma_don_hang
+                LEFT JOIN khach_hang k ON d.ma_khach_hang = k.ma_nguoi_dung
+                LEFT JOIN nguoi_dung u ON k.ma_nguoi_dung = u.ma_nguoi_dung
+                WHERE h.ngay_xuat_hoa_don >= @startUtc
+                  AND h.ngay_xuat_hoa_don < @endUtc
+                GROUP BY
+                    d.ma_khach_hang,
+                    u.ho_lot,
+                    u.ten,
+                    u.so_dien_thoai,
+                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
+            _ => @"
+                SELECT
+                    CAST(sp.ma_san_pham AS CHAR(36)) AS ma_doi_tuong,
+                    sp.ten_san_pham AS ten_doi_tuong,
+                    sp.don_vi_tinh AS thong_tin_phu,
+                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS gia_tri,
+                    NULL AS so_hoa_don,
+                    SUM(ct.so_luong) AS so_luong
+                FROM chi_tiet_don_hang ct
+                INNER JOIN don_hang d ON ct.ma_don_hang = d.ma_don_hang
+                INNER JOIN hoa_don h ON d.ma_don_hang = h.ma_don_hang
+                INNER JOIN san_pham sp ON ct.ma_san_pham = sp.ma_san_pham
+                WHERE d.trang_thai_don_hang = 'da_giao'
+                  AND h.ngay_xuat_hoa_don >= @startUtc
+                  AND h.ngay_xuat_hoa_don < @endUtc
+                GROUP BY sp.ma_san_pham, sp.ten_san_pham, sp.don_vi_tinh, MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));"
+        };
+
+        AddParameter(cmd, "@startUtc", startUtc);
+        AddParameter(cmd, "@endUtc", endUtc);
+
+        var rowMap = new Dictionary<string, BaoCaoDoiTuongKyRowDto>(StringComparer.OrdinalIgnoreCase);
+
+        var counts = new Dictionary<(string, string), (long Units, long Invoices)>();
+        using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        var idOrd = reader.GetOrdinal("ma_doi_tuong");
+        var nameOrd = reader.GetOrdinal("ten_doi_tuong");
+        var infoOrd = reader.GetOrdinal("thong_tin_phu");
+        var monthOrd = reader.GetOrdinal("thang");
+        var unitsOrd = reader.GetOrdinal("so_luong");
+        var invoicesOrd = reader.GetOrdinal("so_hoa_don");
+        var valOrd = reader.GetOrdinal("gia_tri");
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var ma = reader.GetString(idOrd);
+            var ten = reader.GetString(nameOrd);
+            var info = reader.IsDBNull(infoOrd) ? null : reader.GetString(infoOrd);
+            var thang = reader.GetInt32(monthOrd);
+            var giaTri = reader.GetDecimal(valOrd);
+
+            if (!rowMap.TryGetValue(ma, out var row))
+            {
+                var kyDict = new Dictionary<string, decimal>();
+                foreach (var k in kyList)
+                {
+                    kyDict[k.Key] = 0m;
+                }
+                row = new BaoCaoDoiTuongKyRowDto
+                {
+                    MaDoiTuong = ma,
+                    TenDoiTuong = ten,
+                    ThongTinPhu = info,
+                    GiaTriTheoKy = kyDict,
+                    TongNam = 0m
+                };
+                rowMap[ma] = row;
+            }
+            else if (string.IsNullOrWhiteSpace(row.ThongTinPhu) && !string.IsNullOrWhiteSpace(info))
+            {
+                row.ThongTinPhu = info;
+            }
+
+            var periodKey = normalizedKy switch
+            {
+                "nam" => "nam",
+                "thang" => $"t{thang}",
+                _ => $"q{((thang - 1) / 3) + 1}"
+            };
+            if (row.GiaTriTheoKy.ContainsKey(periodKey))
+            {
+                row.GiaTriTheoKy[periodKey] += giaTri;
+                var key = (row.MaDoiTuong, periodKey);
+                var previous = counts.GetValueOrDefault(key);
+                var units = Convert.ToInt64(reader.GetValue(unitsOrd));
+                row.SoLuongNam += units;
+                counts[key] = (previous.Units + units,
+                    previous.Invoices + (reader.IsDBNull(invoicesOrd) ? 0 : reader.GetInt64(invoicesOrd)));
+            }
+            row.TongNam += giaTri;
+        }
+
+        var allRows = rowMap.Values
+            .OrderByDescending(r => r.TongNam)
+            .ThenBy(r => r.MaDoiTuong, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var prefix = normalizedXemTheo switch
+        {
+            "nhan_vien" => "NV",
+            "khach_hang" => "KH",
+            _ => "SP"
+        };
+
+        int codeSeq = 1;
+        for (int i = 0; i < allRows.Count; i++)
+        {
+            allRows[i].Hang = i + 1;
+            allRows[i].MaHienThi = allRows[i].MaDoiTuong == "chua_ghi_nhan"
+                ? "CHUA_GN"
+                : $"{prefix}{codeSeq++:D2}";
+        }
+
+        // Tổng toàn kỳ (trên toàn bộ dữ liệu phù hợp)
+        var tongToanKy = new Dictionary<string, decimal>();
+        foreach (var k in kyList)
+        {
+            tongToanKy[k.Key] = allRows.Sum(r => r.GiaTriTheoKy.GetValueOrDefault(k.Key, 0m));
+        }
+        tongToanKy["tongNam"] = allRows.Sum(r => r.TongNam);
+
+        // Top 5 riêng cho từng kỳ từ toàn bộ dữ liệu (độc lập với Top 10/20)
+        var top5TheoKy = new List<Top5TheoKyDto>();
+        foreach (var k in kyList)
+        {
+            var top5Rows = allRows
+                .Where(r => r.GiaTriTheoKy.GetValueOrDefault(k.Key, 0m) > 0m)
+                .OrderByDescending(r => r.GiaTriTheoKy.GetValueOrDefault(k.Key, 0m))
+                .ThenBy(r => r.MaDoiTuong, StringComparer.OrdinalIgnoreCase)
+                .Take(normalizedKy == "nam" ? 10 : 5)
+                .Select((r, idx) => new Top5DoiTuongItemDto
+                {
+                    Hang = idx + 1,
+                    MaDoiTuong = r.MaDoiTuong,
+                    TenDoiTuong = r.TenDoiTuong,
+                    TenRutGon = ShortenLabel(r.TenDoiTuong),
+                    GiaTri = r.GiaTriTheoKy.GetValueOrDefault(k.Key, 0m),
+                    SoLuong = counts[(r.MaDoiTuong, k.Key)].Units,
+                    DonViTinh = normalizedXemTheo == "san_pham" ? r.ThongTinPhu : null,
+                    SoHoaDon = normalizedXemTheo == "san_pham" ? null : counts[(r.MaDoiTuong, k.Key)].Invoices,
+                    MauSac = GetDeterministicColor(r.MaDoiTuong)
+                })
+                .ToList();
+
+            top5TheoKy.Add(new Top5TheoKyDto
+            {
+                KyKey = k.Key,
+                KyLabel = k.Label,
+                KyFullLabel = k.FullLabel,
+                TongKy = tongToanKy.GetValueOrDefault(k.Key, 0m),
+                Items = top5Rows
+            });
+        }
+
+        // Lọc nhóm dòng hiển thị theo Top 10 / Top 20 / Tất cả
+        var displayedItems = normalizedHienThi switch
+        {
+            "top_10" => allRows.Take(10).ToList(),
+            "top_20" => allRows.Take(20).ToList(),
+            _ => allRows
+        };
+
+        var tongDangHienThi = new Dictionary<string, decimal>();
+        foreach (var k in kyList)
+        {
+            tongDangHienThi[k.Key] = displayedItems.Sum(r => r.GiaTriTheoKy.GetValueOrDefault(k.Key, 0m));
+        }
+        tongDangHienThi["tongNam"] = displayedItems.Sum(r => r.TongNam);
+
+        return new BaoCaoPhanTichTheoKyDto
+        {
+            Nam = targetYear,
+            XemTheo = normalizedXemTheo,
+            KyBaoCao = normalizedKy,
+            HienThi = normalizedHienThi,
+            NhanChiTieu = nhanChiTieu,
+            DonViTinh = "VND",
+            KyList = kyList,
+            TongSoDoiTuong = allRows.Count,
+            Items = displayedItems,
+            TongDangHienThi = tongDangHienThi,
+            TongToanKy = tongToanKy,
+            Top5TheoKy = top5TheoKy
+        };
+    }
+
+    // =========================================================================
     // 8. XUẤT BÁO CÁO RA FILE EXCEL (.XLSX) & PDF (.PDF)
     // =========================================================================
     private sealed record ReportExportData(
@@ -973,18 +1318,22 @@ public class BaoCaoService : IBaoCaoService
         List<SanPhamBanChayDto>? TopSpData,
         List<TopKhachHangDto>? TopKhData,
         ThuChiTheoThangDto? ThuChiThangData,
-        ThongKeNhanVienTheoQuyDto? NvQuyData);
+        ThongKeNhanVienTheoQuyDto? NvQuyData,
+        BaoCaoPhanTichTheoKyDto? PhanTichTheoKyData);
 
     private async Task<ReportExportData> LoadExportDataAsync(
         string? loaiBaoCao,
         int? nam,
         DateTime? tuNgay,
         DateTime? denNgay,
+        string? xemTheo,
+        string? kyBaoCao,
+        string? hienThi,
         CancellationToken cancellationToken)
     {
-        var targetYear = nam ?? DateTime.UtcNow.Year;
-        var start = tuNgay ?? new DateTime(targetYear, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var end = denNgay ?? DateTime.UtcNow;
+        var targetYear = nam ?? DateTime.UtcNow.AddHours(7).Year;
+        var start = tuNgay ?? new DateTime(targetYear, 1, 1);
+        var end = denNgay ?? DateTime.UtcNow.AddHours(7);
 
         ThongKeThuChiLoiNhuanDto? thuChiData = null;
         ThongKeTheoKhoangNgayDto? khoangNgayData = null;
@@ -996,8 +1345,12 @@ public class BaoCaoService : IBaoCaoService
         List<TopKhachHangDto>? topKhData = null;
         ThuChiTheoThangDto? thuChiThangData = null;
         ThongKeNhanVienTheoQuyDto? nvQuyData = null;
+        BaoCaoPhanTichTheoKyDto? phanTichTheoKyData = null;
 
         var isAll = string.IsNullOrEmpty(loaiBaoCao) || loaiBaoCao.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+        if (isAll || loaiBaoCao!.Equals("phan-tich-theo-ky", StringComparison.OrdinalIgnoreCase))
+            phanTichTheoKyData = await GetPhanTichTheoKyAsync(targetYear, xemTheo, kyBaoCao, hienThi, cancellationToken);
 
         if (isAll || loaiBaoCao!.Equals("profit-quarter", StringComparison.OrdinalIgnoreCase))
             thuChiData = await GetThuChiLoiNhuanTheoQuyAsync(targetYear, start, end, cancellationToken);
@@ -1035,26 +1388,42 @@ public class BaoCaoService : IBaoCaoService
         return new ReportExportData(
             targetYear, start, end,
             thuChiData, khoangNgayData, nvData, khData, spQuyData,
-            thangData, topSpData, topKhData, thuChiThangData, nvQuyData);
+            thangData, topSpData, topKhData, thuChiThangData, nvQuyData, phanTichTheoKyData);
     }
 
-    public async Task<byte[]> ExportExcelAsync(string? loaiBaoCao, int? nam, DateTime? tuNgay, DateTime? denNgay, CancellationToken cancellationToken = default)
+    public async Task<byte[]> ExportExcelAsync(
+        string? loaiBaoCao,
+        int? nam,
+        DateTime? tuNgay,
+        DateTime? denNgay,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default)
     {
-        var data = await LoadExportDataAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var data = await LoadExportDataAsync(loaiBaoCao, nam, tuNgay, denNgay, xemTheo, kyBaoCao, hienThi, cancellationToken);
         return BaoCaoExcelExporter.ExportToExcel(
             loaiBaoCao, data.TargetYear, data.Start, data.End,
             data.ThuChiData, data.KhoangNgayData, data.NvData, data.KhData,
             data.SpQuyData, data.ThangData, data.TopSpData, data.TopKhData,
-            data.ThuChiThangData, data.NvQuyData);
+            data.ThuChiThangData, data.NvQuyData, data.PhanTichTheoKyData);
     }
 
-    public async Task<byte[]> ExportPdfAsync(string? loaiBaoCao, int? nam, DateTime? tuNgay, DateTime? denNgay, CancellationToken cancellationToken = default)
+    public async Task<byte[]> ExportPdfAsync(
+        string? loaiBaoCao,
+        int? nam,
+        DateTime? tuNgay,
+        DateTime? denNgay,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default)
     {
-        var data = await LoadExportDataAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var data = await LoadExportDataAsync(loaiBaoCao, nam, tuNgay, denNgay, xemTheo, kyBaoCao, hienThi, cancellationToken);
         return BaoCaoPdfExporter.ExportToPdf(
             loaiBaoCao, data.TargetYear, data.Start, data.End,
             data.ThuChiData, data.KhoangNgayData, data.NvData, data.KhData,
             data.SpQuyData, data.ThangData, data.TopSpData, data.TopKhData,
-            data.ThuChiThangData, data.NvQuyData);
+            data.ThuChiThangData, data.NvQuyData, data.PhanTichTheoKyData);
     }
 }

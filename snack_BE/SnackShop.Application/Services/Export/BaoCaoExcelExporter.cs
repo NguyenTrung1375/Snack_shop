@@ -27,10 +27,20 @@ public static class BaoCaoExcelExporter
         List<SanPhamBanChayDto>? topSpData,
         List<TopKhachHangDto>? topKhData = null,
         ThuChiTheoThangDto? thuChiThangData = null,
-        ThongKeNhanVienTheoQuyDto? nvQuyData = null)
+        ThongKeNhanVienTheoQuyDto? nvQuyData = null,
+        BaoCaoPhanTichTheoKyDto? phanTichTheoKyData = null)
     {
         using var workbook = new XLWorkbook();
         var isAll = string.IsNullOrEmpty(loaiBaoCao) || loaiBaoCao.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+        if (isAll || loaiBaoCao!.Equals("phan-tich-theo-ky", StringComparison.OrdinalIgnoreCase))
+        {
+            if (phanTichTheoKyData != null)
+            {
+                AddPhanTichTheoKySheet(workbook, phanTichTheoKyData);
+                AddTop5TheoKySheet(workbook, phanTichTheoKyData);
+            }
+        }
 
         if (isAll || loaiBaoCao!.Equals("profit-quarter", StringComparison.OrdinalIgnoreCase))
         {
@@ -681,5 +691,155 @@ public static class BaoCaoExcelExporter
             nv => nv.Q4,
             nv => nv.TongCong,
             summary);
+    }
+
+    // 10. PHÂN TÍCH DOANH THU THEO KỲ (SẢN PHẨM / NHÂN VIÊN / KHÁCH HÀNG × QUÝ / THÁNG)
+    private static void AddPhanTichTheoKySheet(XLWorkbook wb, BaoCaoPhanTichTheoKyDto data)
+    {
+        var objLabel = data.XemTheo switch
+        {
+            "nhan_vien" => "Nhân viên",
+            "khach_hang" => "Khách hàng",
+            _ => "Sản phẩm"
+        };
+        var columnPeriods = data.KyBaoCao == "nam" ? new List<KyBaoCaoMetaDto>() : data.KyList;
+        var kyLabel = data.KyBaoCao switch { "nam" => "Năm", "thang" => "12 Tháng", _ => "4 Quý" };
+        var limitLabel = data.HienThi switch
+        {
+            "top_20" => "Top 20",
+            "tat_ca" => "Tất cả",
+            _ => "Top 10"
+        };
+
+        var sheetName = $"PhanTich-{data.XemTheo}-{data.KyBaoCao}";
+        if (sheetName.Length > 31) sheetName = sheetName[..31];
+        var ws = wb.Worksheets.Add(sheetName);
+
+        var colSpan = 4 + columnPeriods.Count;
+        SetupTitle(
+            ws,
+            $"{data.NhanChiTieu.ToUpperInvariant()} THEO {kyLabel.ToUpperInvariant()} (NĂM {data.Nam})",
+            $"Xem theo: {objLabel} | Kỳ báo cáo: {kyLabel} | Hiển thị: {limitLabel} ({data.Items.Count}/{data.TongSoDoiTuong} đối tượng)",
+            colSpan);
+
+        var headers = new List<string> { "Hạng", "Mã", objLabel };
+        headers.AddRange(columnPeriods.Select(k => k.FullLabel));
+        headers.Add("Tổng năm");
+        WriteHeaders(ws, 5, headers);
+
+        int rowIdx = 6;
+        for (int i = 0; i < data.Items.Count; i++)
+        {
+            var item = data.Items[i];
+            bool isAlt = i % 2 == 1;
+            ws.Row(rowIdx).Height = 20;
+
+            var cRank = ws.Cell(rowIdx, 1); cRank.Value = item.Hang; StyleDataCell(cRank, isAlt); cRank.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            var cCode = ws.Cell(rowIdx, 2); cCode.Value = item.MaHienThi; StyleDataCell(cCode, isAlt); cCode.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; cCode.Style.Font.Bold = true;
+            var cName = ws.Cell(rowIdx, 3); cName.Value = item.TenDoiTuong; StyleDataCell(cName, isAlt);
+
+            int col = 4;
+            foreach (var ky in columnPeriods)
+            {
+                var cell = ws.Cell(rowIdx, col);
+                cell.Value = (double)item.GiaTriTheoKy.GetValueOrDefault(ky.Key, 0m);
+                StyleDataCell(cell, isAlt, true);
+                col++;
+            }
+
+            var cTotal = ws.Cell(rowIdx, col);
+            cTotal.Value = (double)item.TongNam;
+            StyleDataCell(cTotal, isAlt, true);
+            cTotal.Style.Font.Bold = true;
+
+            rowIdx++;
+        }
+
+        // Dòng tổng 1: Tổng các dòng đang hiển thị
+        WritePhanTichSummaryRow(ws, rowIdx, $"Tổng các dòng đang hiển thị ({data.Items.Count} dòng)", columnPeriods, data.TongDangHienThi);
+        rowIdx++;
+
+        // Dòng tổng 2: Tổng toàn kỳ
+        WritePhanTichSummaryRow(ws, rowIdx, $"Tổng toàn kỳ ({data.TongSoDoiTuong} đối tượng)", columnPeriods, data.TongToanKy);
+
+        ws.Columns().AdjustToContents();
+    }
+
+    private static void WritePhanTichSummaryRow(
+        IXLWorksheet ws,
+        int rowIdx,
+        string label,
+        IReadOnlyList<KyBaoCaoMetaDto> kyList,
+        IReadOnlyDictionary<string, decimal> totals)
+    {
+        ws.Row(rowIdx).Height = 23;
+        ws.Cell(rowIdx, 1).Value = "TC";
+        StyleSummaryCell(ws.Cell(rowIdx, 1));
+        ws.Cell(rowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        ws.Cell(rowIdx, 2).Value = "--";
+        StyleSummaryCell(ws.Cell(rowIdx, 2));
+        ws.Cell(rowIdx, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        ws.Cell(rowIdx, 3).Value = label;
+        StyleSummaryCell(ws.Cell(rowIdx, 3));
+
+        int col = 4;
+        foreach (var ky in kyList)
+        {
+            var cell = ws.Cell(rowIdx, col);
+            cell.Value = (double)(totals.TryGetValue(ky.Key, out var val) ? val : 0m);
+            StyleSummaryCell(cell, true);
+            col++;
+        }
+
+        var cTotal = ws.Cell(rowIdx, col);
+        cTotal.Value = (double)(totals.TryGetValue("tongNam", out var totalVal) ? totalVal : 0m);
+        StyleSummaryCell(cTotal, true);
+    }
+
+    private static void AddTop5TheoKySheet(XLWorkbook wb, BaoCaoPhanTichTheoKyDto data)
+    {
+        var limit = data.KyBaoCao == "nam" ? 10 : 5;
+        var ws = wb.Worksheets.Add($"Top{limit}-Theo-Ky");
+        SetupTitle(
+            ws,
+            $"TOP {limit} RIÊNG TỪNG KỲ — {data.NhanChiTieu.ToUpperInvariant()} (NĂM {data.Nam})",
+            "Xếp hạng độc lập trên toàn bộ dữ liệu phù hợp của từng kỳ",
+            5);
+
+        WriteHeaders(ws, 5, ["Kỳ báo cáo", "Hạng", "Tên đối tượng", "Giá trị (VNĐ)", "Tổng toàn kỳ"]);
+
+        int rowIdx = 6;
+        foreach (var ky in data.Top5TheoKy)
+        {
+            if (ky.Items.Count == 0)
+            {
+                ws.Row(rowIdx).Height = 20;
+                var c1 = ws.Cell(rowIdx, 1); c1.Value = ky.KyFullLabel; StyleDataCell(c1, false);
+                var c2 = ws.Cell(rowIdx, 2); c2.Value = "-"; StyleDataCell(c2, false); c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                var c3 = ws.Cell(rowIdx, 3); c3.Value = "Không phát sinh dữ liệu"; StyleDataCell(c3, false);
+                var c4 = ws.Cell(rowIdx, 4); c4.Value = 0; StyleDataCell(c4, false, true);
+                var c5 = ws.Cell(rowIdx, 5); c5.Value = (double)ky.TongKy; StyleDataCell(c5, false, true);
+                rowIdx++;
+                continue;
+            }
+
+            for (int i = 0; i < ky.Items.Count; i++)
+            {
+                var item = ky.Items[i];
+                bool isAlt = i % 2 == 1;
+                ws.Row(rowIdx).Height = 20;
+
+                var c1 = ws.Cell(rowIdx, 1); c1.Value = ky.KyFullLabel; StyleDataCell(c1, isAlt);
+                var c2 = ws.Cell(rowIdx, 2); c2.Value = $"Top {item.Hang}"; StyleDataCell(c2, isAlt); c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                var c3 = ws.Cell(rowIdx, 3); c3.Value = item.TenDoiTuong; StyleDataCell(c3, isAlt);
+                var c4 = ws.Cell(rowIdx, 4); c4.Value = (double)item.GiaTri; StyleDataCell(c4, isAlt, true);
+                var c5 = ws.Cell(rowIdx, 5); c5.Value = (double)ky.TongKy; StyleDataCell(c5, isAlt, true);
+                rowIdx++;
+            }
+        }
+
+        ws.Columns().AdjustToContents();
     }
 }

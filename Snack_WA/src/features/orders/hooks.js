@@ -36,6 +36,7 @@ export const useCancelOrder = () => {
     mutationFn: ({ id, lyDoHuy }) => api.cancelOrder(id, lyDoHuy),
     onSuccess: (_, { id }) => {
       qc.invalidateQueries({ queryKey: ['my-orders'] });
+      qc.invalidateQueries({ queryKey: ['orders'] });
       qc.invalidateQueries({ queryKey: ['order', id] });
     },
   });
@@ -45,7 +46,7 @@ export const useCancelOrder = () => {
 export const useOrders = (params) => {
   return useQuery({
     queryKey: ['orders', params],
-    queryFn: () => api.getOrders(params),
+    queryFn: ({ signal }) => api.getOrders(params, { signal }),
   });
 };
 
@@ -56,6 +57,7 @@ export const useUpdateOrderStatus = () => {
     onSuccess: (_, { id }) => {
       qc.invalidateQueries({ queryKey: ['order', id] });
       qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['invoices'] });
     },
   });
 };
@@ -75,7 +77,11 @@ export const useGenerateInvoice = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => api.generateInvoice(id),
-    onSuccess: (_, id) => qc.invalidateQueries({ queryKey: ['order', id] }),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: ['order', id] });
+      qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['invoices'] });
+    },
   });
 };
 
@@ -83,7 +89,15 @@ export const useGenerateInvoice = () => {
 export const useInvoices = (params) => {
   return useQuery({
     queryKey: ['invoices', params],
-    queryFn: () => api.getInvoices(params),
+    queryFn: ({ signal }) => api.getInvoices(params, { signal }),
+  });
+};
+
+export const useInvoiceEmployees = () => {
+  return useQuery({
+    queryKey: ['invoice-employees'],
+    queryFn: ({ signal }) => api.getInvoiceEmployees({ signal }),
+    staleTime: 5 * 60 * 1000,
   });
 };
 

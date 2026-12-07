@@ -1,149 +1,164 @@
-import React, { useState, useRef } from 'react';
-import { 
-  Table, 
-  Button, 
-  Space, 
-  Select, 
-  Tag, 
-  message, 
-  Typography, 
-  Descriptions, 
-  Image, 
-  Spin, 
-  Timeline, 
-  Popconfirm,
-  Row,
-  Col,
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  App,
+  Button,
   Card,
-  Empty
+  DatePicker,
+  Drawer,
+  Empty,
+  Grid,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
 } from 'antd';
-import { 
-  EyeOutlined, 
-  CheckCircleOutlined, 
-  CarOutlined, 
-  CheckOutlined, 
-  CloseCircleOutlined,
-  FileTextOutlined,
-  CloseOutlined
+import {
+  ClearOutlined,
+  CloseOutlined,
+  EyeOutlined,
+  FileExcelOutlined,
+  ReloadOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { 
-  useOrders, 
-  useUpdateOrderStatus, 
-  useUpdateOrderPayment,
+import {
+  useCancelOrder,
   useGenerateInvoice,
-  useCancelOrder
+  useOrders,
+  useUpdateOrderPayment,
+  useUpdateOrderStatus,
 } from '../../features/orders/hooks';
-import { getOrderDetail } from '../../features/orders/api';
-import { formatVnd } from '../../shared/utils/formatters';
+import { exportOrdersExcel, getOrderDetail } from '../../features/orders/api';
+import { downloadBlobFile } from '../../features/reports/api';
+import { formatVnDateTime, formatVnd } from '../../shared/utils/formatters';
+import OrderDetailPanelContent, {
+  ORDER_STATUS_COLORS,
+  ORDER_STATUS_LABELS,
+  PAYMENT_STATUS_COLORS,
+  PAYMENT_STATUS_LABELS,
+} from './OrderDetailPanelContent';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
+const { RangePicker } = DatePicker;
 
-const statusColors = {
-  cho_xac_nhan: 'orange',
-  da_xac_nhan: 'blue',
-  dang_giao: 'cyan',
-  da_giao: 'green',
-  da_huy: 'red'
+const DEFAULT_FILTERS = {
+  keyword: '',
+  trangThai: undefined,
+  trangThaiThanhToan: undefined,
+  dateRange: null,
+  sortBy: 'ngay_tao_desc',
 };
 
-const statusLabels = {
-  cho_xac_nhan: 'Chờ xác nhận',
-  da_xac_nhan: 'Đã xác nhận',
-  dang_giao: 'Đang giao',
-  da_giao: 'Đã giao',
-  da_huy: 'Đã hủy'
-};
-
-const paymentLabels = {
-  chua_thanh_toan: 'Chưa thanh toán',
-  da_thanh_toan: 'Đã thanh toán',
-  da_hoan_tien: 'Đã hoàn tiền'
-};
-
-const allowedNextStates = {
-  cho_xac_nhan: ['cho_xac_nhan', 'da_xac_nhan', 'da_huy'],
-  da_xac_nhan: ['da_xac_nhan', 'dang_giao', 'da_huy'],
-  dang_giao: ['dang_giao', 'da_giao'],
-  da_giao: ['da_giao'],
-  da_huy: ['da_huy']
-};
+const SORT_OPTIONS = [
+  { value: 'ngay_tao_desc', label: 'Mới nhất' },
+  { value: 'ngay_tao_asc', label: 'Cũ nhất' },
+  { value: 'tong_tien_desc', label: 'Tổng tiền cao nhất' },
+  { value: 'tong_tien_asc', label: 'Tổng tiền thấp nhất' },
+];
 
 export default function OrderManagerPage() {
-  const [params, setParams] = useState({ page: 1, pageSize: 20 });
-  const { data, isLoading } = useOrders(params);
+  const { message } = App.useApp();
+  const screens = Grid.useBreakpoint();
+  const isWide = Boolean(screens.xl);
+
+  // Draft filter inputs & committed query params
+  const [draft, setDraft] = useState(DEFAULT_FILTERS);
+  const [applied, setApplied] = useState(DEFAULT_FILTERS);
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 20 });
+
+  const apiParams = useMemo(() => {
+    const p = {
+      page: pagination.page,
+      pageSize: pagination.pageSize,
+      sortBy: applied.sortBy || 'ngay_tao_desc',
+    };
+    if (applied.keyword?.trim()) p.keyword = applied.keyword.trim();
+    if (applied.trangThai) p.trangThai = applied.trangThai;
+    if (applied.trangThaiThanhToan) p.trangThaiThanhToan = applied.trangThaiThanhToan;
+    if (applied.dateRange?.[0]) p.tuNgay = applied.dateRange[0].format('YYYY-MM-DD');
+    if (applied.dateRange?.[1]) p.denNgay = applied.dateRange[1].format('YYYY-MM-DD');
+    return p;
+  }, [applied, pagination]);
+
+  const { data, isLoading, isFetching, isError, error, refetch } = useOrders(apiParams);
 
   const { mutate: updateStatus, isPending: isUpdatingStatus } = useUpdateOrderStatus();
   const { mutate: updatePayment, isPending: isUpdatingPayment } = useUpdateOrderPayment();
   const { mutate: generateInvoice, isPending: isGeneratingInvoice } = useGenerateInvoice();
   const { mutate: cancelOrder, isPending: isCancelling } = useCancelOrder();
 
-  // State for Sub-form Order Detail
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+
   const detailRequest = useRef(0);
-  const closeDetail = () => {
+  const tableContainerRef = useRef(null);
+  const rowRefs = useRef({});
+  const lastFocusedOrderIdRef = useRef(null);
+
+  const closeDetail = useCallback((restoreFocus = false) => {
     detailRequest.current++;
+    const lastId = lastFocusedOrderIdRef.current;
     setSelectedOrder(null);
     setLoadingDetail(false);
-  };
-  const [loadingDetail, setLoadingDetail] = useState(false);
-
-  const handleStatusChange = (id, currentStatus, newStatus) => {
-    if (currentStatus === newStatus) return;
-    updateStatus({ id, status: newStatus }, {
-      onSuccess: () => {
-        message.success(newStatus === 'da_giao' ? 'Đã giao hàng và tự động xuất hóa đơn!' : 'Cập nhật trạng thái thành công');
-        if (selectedOrder && selectedOrder.maDonHang === id) {
-          setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiDonHang: newStatus }) : prev);
-          getOrderDetail(id).then((fresh) => {
-            if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
-          }).catch(() => {});
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        const rowEl = lastId ? rowRefs.current[lastId] : null;
+        if (rowEl && typeof rowEl.focus === 'function') {
+          rowEl.focus();
+        } else {
+          tableContainerRef.current?.focus();
         }
-      },
-      onError: (err) => message.error(err?.response?.data?.message || 'Lỗi khi cập nhật trạng thái')
-    });
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        closeDetail(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder, closeDetail]);
+
+  const handleApplyFilter = (overrideDraft) => {
+    const next = overrideDraft || draft;
+    setApplied(next);
+    setPagination((prev) => ({ ...prev, page: 1 }));
   };
 
-  const handlePaymentChange = (id, isPaid) => {
-    const status = isPaid ? 'da_thanh_toan' : 'chua_thanh_toan';
-    updatePayment({ id, payload: { trangThaiThanhToan: status } }, {
-      onSuccess: () => {
-        message.success('Cập nhật thanh toán thành công');
-        if (selectedOrder && selectedOrder.maDonHang === id) {
-          setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiThanhToan: status }) : prev);
-        }
-      },
-      onError: () => message.error('Lỗi khi cập nhật thanh toán')
-    });
+  const handleResetFilter = () => {
+    setDraft(DEFAULT_FILTERS);
+    setApplied(DEFAULT_FILTERS);
+    setPagination({ page: 1, pageSize: 20 });
   };
 
-  const handleCreateInvoice = (id) => {
-    generateInvoice(id, {
-      onSuccess: () => {
-        message.success('Đã xuất hóa đơn bán lẻ thành công!');
-        getOrderDetail(id).then((fresh) => {
-          if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
-        }).catch(() => {});
-      },
-      onError: (err) => message.error(err?.response?.data?.message || 'Không thể xuất hóa đơn cho đơn hàng này')
-    });
-  };
-
-  const handleCancelOrder = (id) => {
-    cancelOrder({ id, lyDoHuy: 'Hủy theo yêu cầu của quản lý Back-Office' }, {
-      onSuccess: () => {
-        message.success('Đã hủy đơn hàng và hoàn trả tồn kho!');
-        setSelectedOrder((prev) => prev?.maDonHang === id ? ({ ...prev, trangThaiDonHang: 'da_huy' }) : prev);
-        getOrderDetail(id).then((fresh) => {
-          if (fresh) setSelectedOrder(prev => prev?.maDonHang === id ? fresh : prev);
-        }).catch(() => {});
-      },
-      onError: (err) => message.error(err?.response?.data?.message || 'Không thể hủy đơn hàng')
-    });
+  const handleExportExcel = async () => {
+    try {
+      setExportingExcel(true);
+      const exportParams = { ...apiParams };
+      delete exportParams.page;
+      delete exportParams.pageSize;
+      const res = await exportOrdersExcel(exportParams);
+      const fileName = `DonHang_SnackShop_${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`;
+      downloadBlobFile(res.data, fileName);
+      message.success('Đã xuất danh sách đơn hàng ra Excel!');
+    } catch (err) {
+      message.error(err?.response?.data?.message || 'Không thể xuất file Excel. Vui lòng thử lại!');
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   const handleViewDetail = async (record) => {
+    lastFocusedOrderIdRef.current = record.maDonHang;
     if (selectedOrder?.maDonHang === record.maDonHang) {
       return;
     }
@@ -156,486 +171,577 @@ export default function OrderManagerPage() {
         setSelectedOrder(detail);
       }
     } catch {
-      // Use record as fallback
+      // Keep record as fallback if detail request fails
     } finally {
-      if (request === detailRequest.current) setLoadingDetail(false);
+      if (request === detailRequest.current) {
+        setLoadingDetail(false);
+      }
     }
   };
 
-  // Columns definition: ALL CELLS are clickable and point to the sub-form
+  const syncAfterOrderMutation = async (orderId, nextOrderStatus, nextPaymentStatus) => {
+    await refetch();
+
+    const filteredOutByOrderStatus =
+      Boolean(applied.trangThai) && nextOrderStatus && nextOrderStatus !== applied.trangThai;
+    const filteredOutByPayment =
+      Boolean(applied.trangThaiThanhToan) &&
+      nextPaymentStatus &&
+      nextPaymentStatus !== applied.trangThaiThanhToan;
+
+    if (filteredOutByOrderStatus || filteredOutByPayment) {
+      const code = selectedOrder?.maCode ? `#${selectedOrder.maCode}` : 'Đơn hàng';
+      const newLabel = filteredOutByOrderStatus
+        ? ORDER_STATUS_LABELS[nextOrderStatus] || nextOrderStatus
+        : PAYMENT_STATUS_LABELS[nextPaymentStatus] || nextPaymentStatus;
+      const filterLabel = filteredOutByOrderStatus
+        ? ORDER_STATUS_LABELS[applied.trangThai] || applied.trangThai
+        : PAYMENT_STATUS_LABELS[applied.trangThaiThanhToan] || applied.trangThaiThanhToan;
+
+      closeDetail(false);
+      requestAnimationFrame(() => {
+        tableContainerRef.current?.focus();
+      });
+      message.info(
+        `${code} đã chuyển sang "${newLabel}" nên không còn khớp bộ lọc "${filterLabel}" hiện tại.`
+      );
+      return;
+    }
+
+    try {
+      const fresh = await getOrderDetail(orderId);
+      if (fresh) {
+        setSelectedOrder((prev) => (prev?.maDonHang === orderId ? fresh : prev));
+      }
+    } catch {
+      // Keep optimistic state if detail reload fails
+    }
+  };
+
+  const handleStatusChange = (id, currentStatus, newStatus) => {
+    if (currentStatus === newStatus) return;
+    updateStatus(
+      { id, status: newStatus },
+      {
+        onSuccess: (updated) => {
+          message.success(
+            newStatus === 'da_giao'
+              ? 'Đã giao hàng thành công và tự động lập hóa đơn!'
+              : 'Cập nhật trạng thái đơn hàng thành công!'
+          );
+          const nextPay = updated?.trangThaiThanhToan || selectedOrder?.trangThaiThanhToan;
+          syncAfterOrderMutation(id, newStatus, nextPay);
+        },
+        onError: (err) =>
+          message.error(err?.response?.data?.message || 'Lỗi khi cập nhật trạng thái đơn hàng'),
+      }
+    );
+  };
+
+  const handlePaymentChange = (id, isPaid) => {
+    const status = isPaid ? 'da_thanh_toan' : 'chua_thanh_toan';
+    updatePayment(
+      { id, payload: { trangThaiThanhToan: status } },
+      {
+        onSuccess: (updated) => {
+          message.success('Cập nhật trạng thái thanh toán thành công!');
+          const nextOrderStatus = updated?.trangThaiDonHang || selectedOrder?.trangThaiDonHang;
+          syncAfterOrderMutation(id, nextOrderStatus, status);
+        },
+        onError: (err) =>
+          message.error(err?.response?.data?.message || 'Lỗi khi cập nhật thanh toán'),
+      }
+    );
+  };
+
+  const handleCreateInvoice = (id) => {
+    generateInvoice(id, {
+      onSuccess: () => {
+        message.success('Đã xuất hóa đơn bán lẻ thành công!');
+        syncAfterOrderMutation(id, selectedOrder?.trangThaiDonHang, selectedOrder?.trangThaiThanhToan);
+      },
+      onError: (err) =>
+        message.error(err?.response?.data?.message || 'Không thể xuất hóa đơn cho đơn hàng này'),
+    });
+  };
+
+  const handleCancelOrder = (id) => {
+    cancelOrder(
+      { id, lyDoHuy: 'Hủy theo yêu cầu của quản lý Back-Office' },
+      {
+        onSuccess: (updated) => {
+          message.success('Đã hủy đơn hàng và hoàn trả tồn kho!');
+          syncAfterOrderMutation(
+            id,
+            'da_huy',
+            updated?.trangThaiThanhToan || selectedOrder?.trangThaiThanhToan
+          );
+        },
+        onError: (err) =>
+          message.error(err?.response?.data?.message || 'Không thể hủy đơn hàng'),
+      }
+    );
+  };
+
+  const hasActiveFilters = Boolean(
+    applied.keyword?.trim() ||
+      applied.trangThai ||
+      applied.trangThaiThanhToan ||
+      applied.dateRange?.[0] ||
+      applied.dateRange?.[1] ||
+      (applied.sortBy && applied.sortBy !== 'ngay_tao_desc')
+  );
+
+  const activeStatusBadgeText = applied.trangThai
+    ? `Trạng thái: ${ORDER_STATUS_LABELS[applied.trangThai] || applied.trangThai}`
+    : 'Tất cả trạng thái (gồm cả đơn hủy)';
+
   const columns = [
-    { 
-      title: 'Mã ĐH', 
-      dataIndex: 'maCode', 
-      key: 'maCode', 
+    {
+      title: 'Mã đơn',
+      dataIndex: 'maCode',
+      key: 'maCode',
       width: 120,
       render: (val, record) => {
         const isSelected = selectedOrder?.maDonHang === record.maDonHang;
         return (
           <Space orientation="vertical" size={2}>
-            <Text strong style={{ color: '#ea580c' }}>
+            <Text strong style={{ color: '#ea580c', whiteSpace: 'nowrap' }}>
               #{val}
             </Text>
             {isSelected && (
-              <Tag color="orange" style={{ fontSize: 11, fontWeight: 700, borderRadius: 4 }}>
+              <Tag color="orange" style={{ fontSize: 11, fontWeight: 700, borderRadius: 4, margin: 0 }}>
                 <EyeOutlined /> Đang xem
               </Tag>
             )}
           </Space>
         );
-      }
+      },
     },
-    { 
-      title: 'Khách hàng', 
-      dataIndex: 'tenNguoiNhan', 
+    {
+      title: 'Ngày tạo',
+      dataIndex: 'ngayTao',
+      key: 'ngayTao',
+      width: 132,
+      render: (val) => (
+        <span style={{ whiteSpace: 'nowrap', fontSize: 13 }}>
+          {formatVnDateTime(val)}
+        </span>
+      ),
+    },
+    {
+      title: 'Người nhận',
+      dataIndex: 'tenNguoiNhan',
       key: 'tenNguoiNhan',
       render: (val, record) => (
         <div>
           <div style={{ fontWeight: 600, color: '#1e293b' }}>{val || 'Khách hàng'}</div>
           {record.sdtNguoiNhan && (
-            <div style={{ fontSize: 11, color: '#64748b' }}>{record.sdtNguoiNhan}</div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>{record.sdtNguoiNhan}</div>
           )}
         </div>
-      )
+      ),
     },
-    { 
-      title: 'Ngày tạo', 
-      dataIndex: 'ngayTao', 
-      key: 'ngayTao',
-      width: 130,
-      render: val => dayjs(val).format('DD/MM/YYYY HH:mm')
-    },
-    { 
-      title: 'Tổng tiền', 
-      dataIndex: 'tongTienThanhToan', 
+    {
+      title: 'Tổng phải trả',
+      dataIndex: 'tongTienThanhToan',
       key: 'tongTienThanhToan',
       align: 'right',
       width: 135,
-      render: val => (
-        <Text strong style={{ color: '#c2410c' }}>
+      render: (val) => (
+        <Text strong style={{ color: '#c2410c', whiteSpace: 'nowrap' }}>
           {formatVnd(val)}
         </Text>
-      )
+      ),
+    },
+    {
+      title: 'Trạng thái đơn',
+      dataIndex: 'trangThaiDonHang',
+      key: 'trangThaiDonHang',
+      width: 128,
+      render: (status) => (
+        <Tag
+          color={ORDER_STATUS_COLORS[status]}
+          style={{ borderRadius: 6, fontWeight: 600, padding: '2px 8px', margin: 0 }}
+        >
+          {ORDER_STATUS_LABELS[status] || status}
+        </Tag>
+      ),
     },
     {
       title: 'Thanh toán',
       dataIndex: 'trangThaiThanhToan',
       key: 'trangThaiThanhToan',
-      width: 130,
+      width: 136,
       render: (status) => (
-        <Tag 
-          color={status === 'da_thanh_toan' ? 'green' : 'orange'} 
-          style={{ borderRadius: 6, fontWeight: 600, padding: '2px 8px' }}
+        <Tag
+          color={PAYMENT_STATUS_COLORS[status] || 'orange'}
+          style={{ borderRadius: 6, fontWeight: 600, padding: '2px 8px', margin: 0 }}
         >
-          {paymentLabels[status] || status}
+          {PAYMENT_STATUS_LABELS[status] || status}
         </Tag>
-      )
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'trangThaiDonHang',
-      key: 'trangThaiDonHang',
-      width: 130,
-      render: (status) => (
-        <Tag 
-          color={statusColors[status]} 
-          style={{ borderRadius: 6, fontWeight: 600, padding: '2px 8px' }}
-        >
-          {statusLabels[status] || status}
-        </Tag>
-      )
-    },
-  ];
-
-  const orderItemColumns = [
-    {
-      title: 'Món ăn',
-      dataIndex: 'tenSanPham',
-      key: 'tenSanPham',
-      render: (val, item) => (
-        <Space>
-          {item.hinhAnhDaiDien && (
-            <Image src={item.hinhAnhDaiDien} width={42} height={42} style={{ borderRadius: 6, objectFit: 'cover' }} />
-          )}
-          <span style={{ fontWeight: 600, color: '#1e293b' }}>{val}</span>
-        </Space>
-      )
-    },
-    {
-      title: 'Đơn giá',
-      dataIndex: 'giaBan',
-      key: 'giaBan',
-      align: 'right',
-      render: (val, item) => formatVnd(val || item.donGia || 0),
-    },
-    { title: 'SL', dataIndex: 'soLuong', key: 'soLuong', width: 60, align: 'center' },
-    {
-      title: 'Thành tiền',
-      dataIndex: 'thanhTien',
-      key: 'thanhTien',
-      align: 'right',
-      render: (val, item) => (
-        <Text strong style={{ color: '#ea580c' }}>
-          {formatVnd(val || ((item.giaBan || item.donGia || 0) * item.soLuong))}
-        </Text>
       ),
     },
   ];
 
+  const detailTitleNode = selectedOrder ? (
+    <div>
+      <div style={{ fontWeight: 800, fontSize: 16, color: '#431407' }}>
+        Chi tiết đơn #{selectedOrder.maCode || selectedOrder.maDonHang?.slice(0, 8)}
+      </div>
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        Tổng phải trả: {formatVnd(selectedOrder.tongTienThanhToan || 0)}
+      </Text>
+    </div>
+  ) : null;
+
   return (
-    <div style={{ padding: 24, maxWidth: '100%', margin: '0 auto' }}>
-      <Space style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
+    <div style={{ padding: 0, maxWidth: '100%', minWidth: 0, margin: '0 auto' }}>
+      {/* Tiêu đề trang */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 16,
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
         <div>
-          <Title level={4} style={{ margin: 0, color: '#431407' }}>📦 Quản lý Đơn hàng</Title>
+          <Title level={3} style={{ margin: 0, color: '#431407', fontWeight: 800 }}>
+            Quản lý Đơn hàng
+          </Title>
           <Text type="secondary" style={{ fontSize: 13 }}>
-            💡 Nhấn vào bất kỳ đơn nào để mở Sub-form chi tiết 2 bảng bên cạnh (không bị che khuất danh sách đơn)
+            Tra cứu theo từ khóa, khoảng ngày tạo, trạng thái đơn, thanh toán và xử lý đơn hàng
           </Text>
         </div>
-        <Space>
-          <Select 
-            placeholder="Lọc trạng thái" 
-            allowClear 
-            style={{ width: 180 }}
-            onChange={val => setParams(p => ({ ...p, trangThai: val, page: 1 }))}
-          >
-            {Object.keys(statusLabels).map(key => (
-              <Option key={key} value={key}>{statusLabels[key]}</Option>
-            ))}
-          </Select>
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={() => refetch()} loading={isFetching}>
+            Làm mới
+          </Button>
           {selectedOrder && (
-            <Button onClick={closeDetail} icon={<CloseOutlined />}>
-              Đóng xem chi tiết
+            <Button onClick={() => closeDetail(true)} icon={<CloseOutlined />}>
+              Đóng chi tiết
             </Button>
           )}
         </Space>
-      </Space>
+      </div>
 
-      {/* Thiết kế 2 Bảng: Bảng 1 (Danh sách Đơn hàng) & Bảng 2 (Sub-form Chi tiết món ăn & xử lý) */}
-      <Row gutter={[16, 16]}>
-        {/* BẢNG 1: DANH SÁCH TẤT CẢ ĐƠN HÀNG */}
-        <Col xs={24} lg={selectedOrder ? 11 : 24} style={{ transition: 'all 0.3s ease' }}>
+      {/* Bộ lọc + Thanh kết quả */}
+      <Card
+        bordered={false}
+        style={{
+          marginBottom: 16,
+          borderRadius: 14,
+          boxShadow: '0 2px 10px rgba(124, 45, 18, 0.04)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 10,
+            alignItems: 'center',
+            marginBottom: 12,
+          }}
+        >
+          <Input
+            placeholder="Mã đơn, tên người nhận, SĐT..."
+            value={draft.keyword}
+            onChange={(e) => setDraft((d) => ({ ...d, keyword: e.target.value }))}
+            onPressEnter={() => handleApplyFilter()}
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            allowClear
+            style={{ width: screens.sm ? 250 : '100%' }}
+          />
+          <RangePicker
+            value={draft.dateRange}
+            onChange={(val) => setDraft((d) => ({ ...d, dateRange: val }))}
+            format="DD/MM/YYYY"
+            placeholder={['Từ ngày tạo', 'Đến ngày tạo']}
+            style={{ width: screens.sm ? 245 : '100%' }}
+          />
+          <Select
+            placeholder="Trạng thái đơn"
+            allowClear
+            value={draft.trangThai}
+            onChange={(val) => setDraft((d) => ({ ...d, trangThai: val }))}
+            style={{ width: screens.sm ? 165 : '100%' }}
+          >
+            {Object.keys(ORDER_STATUS_LABELS).map((key) => (
+              <Option key={key} value={key}>
+                {ORDER_STATUS_LABELS[key]}
+              </Option>
+            ))}
+          </Select>
+          <Select
+            placeholder="Thanh toán"
+            allowClear
+            value={draft.trangThaiThanhToan}
+            onChange={(val) => setDraft((d) => ({ ...d, trangThaiThanhToan: val }))}
+            style={{ width: screens.sm ? 170 : '100%' }}
+          >
+            {Object.keys(PAYMENT_STATUS_LABELS).map((key) => (
+              <Option key={key} value={key}>
+                {PAYMENT_STATUS_LABELS[key]}
+              </Option>
+            ))}
+          </Select>
+          <Select
+            value={draft.sortBy}
+            onChange={(val) => {
+              const next = { ...draft, sortBy: val };
+              setDraft(next);
+              handleApplyFilter(next);
+            }}
+            style={{ width: screens.sm ? 185 : '100%' }}
+            options={SORT_OPTIONS}
+          />
+        </div>
+
+        {/* Thanh kết quả tổng + nút Lọc / Xóa lọc / Xuất Excel */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            paddingTop: 12,
+            borderTop: '1px solid #ffedd5',
+          }}
+        >
+          <Space wrap size={8} align="center">
+            <Text style={{ fontSize: 14, color: '#431407' }}>
+              Tổng giá trị đơn theo bộ lọc:{' '}
+              <strong style={{ color: '#ea580c', fontSize: 16 }}>
+                {formatVnd(data?.tongTienSauLoc || 0)}
+              </strong>{' '}
+              · <strong>{data?.totalCount || 0}</strong> đơn
+            </Text>
+            <Tag
+              color={applied.trangThai ? ORDER_STATUS_COLORS[applied.trangThai] : 'default'}
+              style={{ fontWeight: 600, borderRadius: 6 }}
+            >
+              {activeStatusBadgeText}
+            </Tag>
+            {applied.trangThaiThanhToan && (
+              <Tag
+                color={PAYMENT_STATUS_COLORS[applied.trangThaiThanhToan] || 'orange'}
+                style={{ fontWeight: 600, borderRadius: 6 }}
+              >
+                TT: {PAYMENT_STATUS_LABELS[applied.trangThaiThanhToan]}
+              </Tag>
+            )}
+          </Space>
+
+          <Space wrap>
+            <Button
+              type="primary"
+              icon={<SearchOutlined />}
+              onClick={() => handleApplyFilter()}
+              loading={isFetching}
+              style={{ background: '#ea580c', borderColor: '#ea580c' }}
+            >
+              Lọc
+            </Button>
+            <Button
+              icon={<ClearOutlined />}
+              onClick={handleResetFilter}
+              disabled={!hasActiveFilters && !draft.keyword && !draft.dateRange && !draft.trangThai && !draft.trangThaiThanhToan}
+            >
+              Xóa lọc
+            </Button>
+            <Button
+              icon={<FileExcelOutlined />}
+              loading={exportingExcel}
+              onClick={handleExportExcel}
+              style={{
+                borderColor: '#86efac',
+                color: '#15803d',
+                background: '#f0fdf4',
+                fontWeight: 600,
+              }}
+            >
+              Xuất Excel
+            </Button>
+          </Space>
+        </div>
+      </Card>
+
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Không thể tải danh sách đơn hàng"
+          description={error?.response?.data?.message || 'Lỗi kết nối máy chủ. Bộ lọc vẫn được giữ nguyên.'}
+          action={
+            <Button size="small" onClick={() => refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
+      )}
+
+      {/* Bố cục danh sách + chi tiết 60/40 (màn rộng) hoặc Drawer (màn vừa/nhỏ) */}
+      <div
+        style={{
+          display: 'flex',
+          gap: 16,
+          alignItems: 'flex-start',
+        }}
+      >
+        {/* BẢNG DANH SÁCH */}
+        <div
+          ref={tableContainerRef}
+          tabIndex={-1}
+          style={{
+            flex: isWide && selectedOrder ? '0 0 60%' : '1 1 100%',
+            minWidth: 0,
+            outline: 'none',
+            transition: 'flex-basis 0.25s ease',
+          }}
+        >
           <Card
-            title={
-              <Space>
-                <span>📋 Danh sách Đơn hàng</span>
-                <Tag color="orange">{data?.totalCount || 0} đơn</Tag>
-              </Space>
-            }
             bordered={false}
-            style={{ 
-              borderRadius: 12, 
+            style={{
+              borderRadius: 14,
               boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
-              maxHeight: selectedOrder ? 'calc(100vh - 200px)' : undefined,
-              overflowY: selectedOrder ? 'auto' : undefined
             }}
           >
             <Table
               columns={columns}
               dataSource={data?.items || []}
               rowKey="maDonHang"
-              loading={isLoading}
+              loading={isLoading || isFetching}
+              scroll={{ x: 760 }}
               onRow={(record) => {
                 const isSelected = selectedOrder?.maDonHang === record.maDonHang;
                 return {
+                  ref: (el) => {
+                    if (el) rowRefs.current[record.maDonHang] = el;
+                    else delete rowRefs.current[record.maDonHang];
+                  },
+                  tabIndex: 0,
+                  'aria-selected': isSelected,
                   onClick: () => handleViewDetail(record),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleViewDetail(record);
+                    }
+                  },
                   style: {
                     cursor: 'pointer',
                     backgroundColor: isSelected ? '#fff7ed' : undefined,
-                    borderLeft: isSelected ? '4px solid #ea580c' : '4px solid transparent',
-                    transition: 'all 0.2s ease'
+                    boxShadow: isSelected ? 'inset 4px 0 0 #ea580c' : undefined,
+                    transition: 'background-color 0.2s ease',
                   },
                 };
               }}
               pagination={{
-                current: params.page,
-                pageSize: params.pageSize,
+                current: pagination.page,
+                pageSize: pagination.pageSize,
                 total: data?.totalCount || 0,
+                showSizeChanger: true,
+                pageSizeOptions: ['10', '20', '50'],
                 showTotal: (total) => `Tổng ${total} đơn`,
-                onChange: (page, pageSize) => setParams((p) => ({ ...p, page, pageSize })),
-                size: selectedOrder ? 'small' : 'default'
+                onChange: (page, pageSize) => setPagination({ page, pageSize }),
+                size: isWide && selectedOrder ? 'small' : 'default',
               }}
               bordered
-              locale={{ emptyText: <Empty description="Không tìm thấy đơn hàng nào" /> }}
+              locale={{
+                emptyText: (
+                  <Empty
+                    description={
+                      hasActiveFilters
+                        ? 'Không có đơn hàng nào khớp bộ lọc hiện tại'
+                        : 'Chưa có đơn hàng nào'
+                    }
+                  >
+                    {hasActiveFilters && (
+                      <Button onClick={handleResetFilter} icon={<ClearOutlined />}>
+                        Xóa lọc
+                      </Button>
+                    )}
+                  </Empty>
+                ),
+              }}
             />
           </Card>
-        </Col>
+        </div>
 
-        {/* BẢNG 2: SUB-FORM CHI TIẾT ĐƠN HÀNG ĐƯỢC CHỌN (Có thanh cuộn dọc độc lập) */}
-        {selectedOrder && (
-          <Col xs={24} lg={13} style={{ transition: 'all 0.3s ease' }}>
+        {/* CHI TIẾT BÊN PHẢI (Màn hình rộng >= 1200px) */}
+        {isWide && selectedOrder && (
+          <div style={{ flex: '0 0 calc(40% - 16px)', minWidth: 0 }}>
             <Card
               bordered
               style={{
-                borderRadius: 12,
+                borderRadius: 14,
                 boxShadow: '0 4px 18px rgba(234, 88, 12, 0.08)',
                 border: '1.5px solid #fed7aa',
                 background: '#ffffff',
-                height: 'calc(100vh - 200px)',
+                maxHeight: 'calc(100vh - 140px)',
                 display: 'flex',
-                flexDirection: 'column'
+                flexDirection: 'column',
               }}
               styles={{
                 body: {
                   flex: 1,
                   overflowY: 'auto',
-                  padding: 16
-                }
+                  padding: 16,
+                },
               }}
-              title={
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 20 }}>📦</span>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 16, color: '#431407' }}>
-                      Chi tiết Đơn hàng #{selectedOrder.maCode || selectedOrder.maDonHang?.slice(0, 8) || ''}
-                    </div>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Đặt lúc: {selectedOrder.ngayTao ? dayjs(selectedOrder.ngayTao).format('DD/MM/YYYY HH:mm:ss') : '—'}
-                    </Text>
-                  </div>
-                </div>
-              }
+              title={detailTitleNode}
               extra={
-                <Space>
-                  {selectedOrder.trangThaiDonHang && (
-                    <Tag 
-                      color={statusColors[selectedOrder.trangThaiDonHang]} 
-                      style={{ fontSize: 12, padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}
-                    >
-                      {statusLabels[selectedOrder.trangThaiDonHang] || selectedOrder.trangThaiDonHang}
-                    </Tag>
-                  )}
-                  <Button 
-                    type="text" 
-                    icon={<CloseOutlined />} 
-                    onClick={closeDetail}
-                    title="Đóng sub-form"
-                  />
-                </Space>
+                <Button
+                  type="text"
+                  icon={<CloseOutlined />}
+                  onClick={() => closeDetail(true)}
+                  aria-label="Đóng chi tiết đơn hàng"
+                />
               }
             >
-              {loadingDetail ? (
-                <div style={{ textAlign: 'center', padding: 60 }}>
-                  <Spin size="large" />
-                  <div style={{ marginTop: 14, color: '#64748b' }}>Đang tải dữ liệu chi tiết đơn hàng từ máy chủ...</div>
-                </div>
-              ) : (
-                <div>
-                  {/* Thanh điều khiển trạng thái nhanh */}
-                  <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, border: '1px solid #e2e8f0', marginBottom: 16 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-                      <Space direction="vertical" size={2}>
-                        <Text type="secondary" style={{ fontSize: 11 }}>Cập nhật trạng thái:</Text>
-                        <Select 
-                          value={selectedOrder.trangThaiDonHang} 
-                          onChange={(val) => handleStatusChange(selectedOrder.maDonHang, selectedOrder.trangThaiDonHang, val)}
-                          disabled={selectedOrder.trangThaiDonHang === 'da_giao' || selectedOrder.trangThaiDonHang === 'da_huy'}
-                          loading={isUpdatingStatus}
-                          size="small"
-                          style={{ width: 160 }}
-                        >
-                          {Object.keys(statusLabels).map(key => {
-                            const allowed = allowedNextStates[selectedOrder.trangThaiDonHang] || [selectedOrder.trangThaiDonHang];
-                            return (
-                              <Option key={key} value={key} disabled={!allowed.includes(key)}>
-                                {statusLabels[key]}
-                              </Option>
-                            );
-                          })}
-                        </Select>
-                      </Space>
-
-                      <Space direction="vertical" size={2}>
-                        <Text type="secondary" style={{ fontSize: 11 }}>Trạng thái thanh toán:</Text>
-                        <Select 
-                          value={selectedOrder.trangThaiThanhToan === 'da_thanh_toan'} 
-                          onChange={(val) => handlePaymentChange(selectedOrder.maDonHang, val)}
-                          disabled={selectedOrder.trangThaiDonHang === 'da_huy' || selectedOrder.trangThaiThanhToan !== 'chua_thanh_toan'}
-                          loading={isUpdatingPayment}
-                          size="small"
-                          style={{ width: 160 }}
-                        >
-                          <Option value={false}>⏳ Chưa thanh toán</Option>
-                          <Option value={true}>✅ Đã thanh toán</Option>
-                        </Select>
-                      </Space>
-                    </div>
-
-                    {/* Nút hành động nhanh */}
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
-                      {selectedOrder.trangThaiDonHang === 'cho_xac_nhan' && (
-                        <Button
-                          type="primary"
-                          size="small"
-                          icon={<CheckCircleOutlined />}
-                          style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'cho_xac_nhan', 'da_xac_nhan')}
-                          loading={isUpdatingStatus}
-                        >
-                          Duyệt đơn
-                        </Button>
-                      )}
-                      {selectedOrder.trangThaiDonHang === 'da_xac_nhan' && (
-                        <Button
-                          type="primary"
-                          size="small"
-                          icon={<CarOutlined />}
-                          style={{ background: '#2563eb', borderColor: '#2563eb' }}
-                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'da_xac_nhan', 'dang_giao')}
-                          loading={isUpdatingStatus}
-                        >
-                          Giao hàng
-                        </Button>
-                      )}
-                      {selectedOrder.trangThaiDonHang === 'dang_giao' && (
-                        <Button
-                          type="primary"
-                          size="small"
-                          icon={<CheckOutlined />}
-                          style={{ background: '#059669', borderColor: '#059669' }}
-                          onClick={() => handleStatusChange(selectedOrder.maDonHang, 'dang_giao', 'da_giao')}
-                          loading={isUpdatingStatus}
-                        >
-                          Hoàn tất giao
-                        </Button>
-                      )}
-                      {selectedOrder.trangThaiDonHang === 'da_giao' && !selectedOrder.hoaDon && (
-                        <Button
-                          type="primary"
-                          size="small"
-                          icon={<FileTextOutlined />}
-                          style={{ background: '#0284c7', borderColor: '#0284c7' }}
-                          onClick={() => handleCreateInvoice(selectedOrder.maDonHang)}
-                          loading={isGeneratingInvoice}
-                        >
-                          Xuất hóa đơn
-                        </Button>
-                      )}
-                      {['cho_xac_nhan', 'da_xac_nhan'].includes(selectedOrder.trangThaiDonHang) && (
-                        <Popconfirm
-                          title="Hủy đơn hàng này?"
-                          description="Tồn kho sẽ được tự động hoàn lại."
-                          onConfirm={() => handleCancelOrder(selectedOrder.maDonHang)}
-                          okText="Hủy đơn"
-                          cancelText="Quay lại"
-                          okButtonProps={{ danger: true }}
-                        >
-                          <Button danger size="small" icon={<CloseCircleOutlined />} loading={isCancelling}>
-                            Hủy đơn
-                          </Button>
-                        </Popconfirm>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Thông tin người nhận */}
-                  <Descriptions 
-                    title={<span style={{ color: '#431407', fontWeight: 700, fontSize: 13 }}>👤 Thông tin giao nhận</span>} 
-                    bordered 
-                    size="small" 
-                    column={{ xs: 1, sm: 2 }}
-                    style={{ marginBottom: 16 }}
-                  >
-                    <Descriptions.Item label="Người nhận">
-                      <Text strong>{selectedOrder.tenNguoiNhan}</Text>
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Số điện thoại">
-                      <a href={`tel:${selectedOrder.sdtNguoiNhan}`} style={{ color: '#2563eb', fontWeight: 600 }}>
-                        📞 {selectedOrder.sdtNguoiNhan}
-                      </a>
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Địa chỉ giao" span={2}>
-                      <Text>{selectedOrder.diaChiGiaoHang || 'Tại quầy / Cửa hàng'}</Text>
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Phương thức TT">
-                      <Tag color="purple">{selectedOrder.phuongThucThanhToan?.toUpperCase() || 'COD'}</Tag>
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Trạng thái TT">
-                      <Tag color={selectedOrder.trangThaiThanhToan === 'da_thanh_toan' ? 'green' : 'orange'}>
-                        {paymentLabels[selectedOrder.trangThaiThanhToan] || selectedOrder.trangThaiThanhToan}
-                      </Tag>
-                    </Descriptions.Item>
-                    {selectedOrder.ghiChu && (
-                      <Descriptions.Item label="Ghi chú shipper" span={2}>
-                        <Text style={{ fontStyle: 'italic', color: '#b45309' }}>{selectedOrder.ghiChu}</Text>
-                      </Descriptions.Item>
-                    )}
-                    {selectedOrder.hoaDon && (
-                      <Descriptions.Item label="Hóa đơn phát hành" span={2}>
-                        <Tag color="cyan">🧾 Số HĐ: {selectedOrder.hoaDon.soHoaDon}</Tag>
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          (Xuất lúc {dayjs(selectedOrder.hoaDon.ngayXuatHoaDon).format('DD/MM/YYYY HH:mm')})
-                        </Text>
-                      </Descriptions.Item>
-                    )}
-                  </Descriptions>
-
-                  {/* BẢNG CON: CHI TIẾT MÓN ĂN TRONG ĐƠN HÀNG */}
-                  <div style={{ marginBottom: 16 }}>
-                    <Title level={5} style={{ marginBottom: 8, color: '#431407' }}>
-                      🍱 Bảng danh sách món ăn ({(selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []).length} món)
-                    </Title>
-                    <Table
-                      columns={orderItemColumns}
-                      dataSource={selectedOrder.chiTiets || selectedOrder.chiTietDonHangs || []}
-                      rowKey={(item, idx) => item.maChiTietDonHang || idx}
-                      pagination={false}
-                      size="small"
-                      bordered
-                    />
-                  </div>
-
-                  {/* TỔNG KẾT THANH TOÁN */}
-                  <div style={{ background: '#fff7ed', padding: 14, borderRadius: 10, border: '1px solid #fed7aa', marginBottom: 16 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <Text>Tiền món ăn:</Text>
-                      <Text strong>{formatVnd(selectedOrder.tienHang || 0)}</Text>
-                    </div>
-                    {Number(selectedOrder.tienGiamGia) > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <Text>Giảm giá voucher:</Text>
-                        <Text style={{ color: '#16a34a', fontWeight: 'bold' }}>
-                          -{formatVnd(selectedOrder.tienGiamGia)}
-                        </Text>
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <Text>Phí vận chuyển:</Text>
-                      <Text>{formatVnd(selectedOrder.phiVanChuyen || 0)}</Text>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #fed7aa', paddingTop: 6, marginTop: 4 }}>
-                      <Text strong style={{ fontSize: 14 }}>Tổng thanh toán:</Text>
-                      <Text strong style={{ fontSize: 17, color: '#ea580c' }}>
-                        {formatVnd(selectedOrder.tongTienThanhToan || 0)}
-                      </Text>
-                    </div>
-                  </div>
-
-                  {/* TIMELINE LỊCH SỬ XỬ LÝ ĐƠN HÀNG */}
-                  {selectedOrder.lichSus && selectedOrder.lichSus.length > 0 && (
-                    <div>
-                      <Title level={5} style={{ marginBottom: 10, color: '#431407' }}>⏱️ Lịch sử xử lý đơn hàng</Title>
-                      <Timeline
-                        items={selectedOrder.lichSus.map((hist) => ({
-                          color: hist.trangThai === 'da_giao' ? 'green' : hist.trangThai === 'da_huy' ? 'red' : 'blue',
-                          children: (
-                            <div>
-                              <Text strong>{statusLabels[hist.trangThai] || hist.trangThai}</Text>
-                              {hist.ghiChu ? <span style={{ color: '#64748b', marginLeft: 8 }}>({hist.ghiChu})</span> : null}
-                              <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                                {hist.ngayTao ? dayjs(hist.ngayTao).format('DD/MM/YYYY HH:mm:ss') : ''}
-                              </div>
-                            </div>
-                          )
-                        }))}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
+              <OrderDetailPanelContent
+                order={selectedOrder}
+                loading={loadingDetail}
+                isUpdatingStatus={isUpdatingStatus}
+                isUpdatingPayment={isUpdatingPayment}
+                isGeneratingInvoice={isGeneratingInvoice}
+                isCancelling={isCancelling}
+                onStatusChange={handleStatusChange}
+                onPaymentChange={handlePaymentChange}
+                onGenerateInvoice={handleCreateInvoice}
+                onCancelOrder={handleCancelOrder}
+              />
             </Card>
-          </Col>
+          </div>
         )}
-      </Row>
+      </div>
+
+      {/* NGĂN KÉO CHI TIẾT (Màn hình < 1200px: 1024px & 390px) */}
+      <Drawer
+        open={!isWide && Boolean(selectedOrder)}
+        onClose={() => closeDetail(true)}
+        width={screens.md ? 560 : '100%'}
+        title={detailTitleNode}
+        destroyOnClose={false}
+      >
+        <OrderDetailPanelContent
+          order={selectedOrder}
+          loading={loadingDetail}
+          isUpdatingStatus={isUpdatingStatus}
+          isUpdatingPayment={isUpdatingPayment}
+          isGeneratingInvoice={isGeneratingInvoice}
+          isCancelling={isCancelling}
+          onStatusChange={handleStatusChange}
+          onPaymentChange={handlePaymentChange}
+          onGenerateInvoice={handleCreateInvoice}
+          onCancelOrder={handleCancelOrder}
+        />
+      </Drawer>
     </div>
   );
 }

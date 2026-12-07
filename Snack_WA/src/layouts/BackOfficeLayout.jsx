@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   AppstoreOutlined, 
   BarChartOutlined, 
@@ -14,9 +14,10 @@ import {
   AlertOutlined,
   BellOutlined,
   MenuFoldOutlined,
-  MenuUnfoldOutlined
+  MenuUnfoldOutlined,
+  CloseOutlined
 } from '@ant-design/icons';
-import { Layout, Menu, Typography, Space, Button, Tag, Dropdown, Tooltip } from 'antd';
+import { Layout, Menu, Typography, Space, Button, Tag, Dropdown, Tooltip, Drawer, Grid } from 'antd';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../shared/auth/authStore';
 import { ROLES, roleLabels } from '../shared/constants/roles';
@@ -30,7 +31,26 @@ export default function BackOfficeLayout() {
   const { user, clearSession } = useAuthStore();
   const role = user?.vaiTro || user?.role; 
   const isManager = role === ROLES.QUAN_LY;
+  const screens = Grid.useBreakpoint();
+  const isDrawerNav =
+    screens.lg === undefined
+      ? typeof window !== 'undefined' && window.innerWidth < 992
+      : !screens.lg;
+  const isCompactPhone =
+    screens.sm === undefined
+      ? typeof window !== 'undefined' && window.innerWidth < 576
+      : !screens.sm;
+
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  const activeMenuKey = location.pathname.startsWith('/van-hanh/don-hang')
+    ? '/van-hanh/don-hang'
+    : location.pathname;
 
   const handleLogout = () => {
     clearSession();
@@ -105,60 +125,156 @@ export default function BackOfficeLayout() {
 
   return (
     <Layout className="office-layout" style={{ minHeight: '100vh' }}>
-      <Sider 
-        collapsible
-        collapsed={collapsed}
-        onCollapse={setCollapsed}
-        trigger={null}
-        width={240}
-        collapsedWidth={80}
-        style={{ 
-          background: 'linear-gradient(180deg, #2b1308 0%, #1c0b04 100%)',
-          borderRight: '1px solid #431407',
-          transition: 'all 0.25s ease'
-        }}
-      >
-        <div 
-          className="office-brand-header"
-          style={{
-            padding: collapsed ? '16px 8px' : '16px',
-            justifyContent: collapsed ? 'center' : 'flex-start',
+      {!isDrawerNav && (
+        <Sider 
+          collapsible
+          collapsed={collapsed}
+          onCollapse={setCollapsed}
+          trigger={null}
+          width={240}
+          collapsedWidth={80}
+          style={{ 
+            background: 'linear-gradient(180deg, #2b1308 0%, #1c0b04 100%)',
+            borderRight: '1px solid #431407',
             transition: 'all 0.25s ease'
           }}
         >
-          <img src="/logo.png" alt="Logo" className="office-brand-logo" />
-          {!collapsed && (
-            <div className="office-brand-text">
-              <span className="office-brand-name">
-                Snack<span style={{ color: '#4ade80' }}>Shop</span>
-              </span>
-              <span className="office-brand-role">
-                {isManager ? 'Khu Vực Quản Lý' : 'Khu Vực Nhân Viên'}
-              </span>
+          <div 
+            className="office-brand-header"
+            style={{
+              padding: collapsed ? '16px 8px' : '16px',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              transition: 'all 0.25s ease'
+            }}
+          >
+            <img src="/logo.png" alt="Logo" className="office-brand-logo" />
+            {!collapsed && (
+              <div className="office-brand-text">
+                <span className="office-brand-name">
+                  Snack<span style={{ color: '#4ade80' }}>Shop</span>
+                </span>
+                <span className="office-brand-role">
+                  {isManager ? 'Khu Vực Quản Lý' : 'Khu Vực Nhân Viên'}
+                </span>
+              </div>
+            )}
+          </div>
+          <Menu 
+            theme="dark" 
+            mode="inline" 
+            selectedKeys={[activeMenuKey]} 
+            items={items}
+            style={{ 
+              background: 'transparent',
+              paddingTop: 8,
+              fontWeight: 500
+            }} 
+          />
+        </Sider>
+      )}
+
+      {isDrawerNav && (
+        <Drawer
+          placement="left"
+          open={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          width={260}
+          closable={false}
+          styles={{
+            body: {
+              padding: 0,
+              background: 'linear-gradient(180deg, #2b1308 0%, #1c0b04 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          }}
+        >
+          <div
+            className="office-brand-header"
+            style={{
+              padding: '14px 16px',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img src="/logo.png" alt="Logo" className="office-brand-logo" />
+              <div className="office-brand-text">
+                <span className="office-brand-name">
+                  Snack<span style={{ color: '#4ade80' }}>Shop</span>
+                </span>
+                <span className="office-brand-role">
+                  {isManager ? 'Khu Vực Quản Lý' : 'Khu Vực Nhân Viên'}
+                </span>
+              </div>
+            </div>
+            <Button
+              type="text"
+              icon={<CloseOutlined style={{ color: '#fed7aa' }} />}
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Đóng menu điều hướng"
+            />
+          </div>
+          {isCompactPhone && (
+            <div style={{ padding: '10px 16px', borderBottom: '1px solid rgba(254, 215, 170, 0.12)' }}>
+              <SessionTimerWidget />
             </div>
           )}
-        </div>
-        <Menu 
-          theme="dark" 
-          mode="inline" 
-          selectedKeys={[location.pathname]} 
-          items={items}
-          style={{ 
-            background: 'transparent',
-            paddingTop: 8,
-            fontWeight: 500
-          }} 
-        />
-      </Sider>
+          <Menu
+            theme="dark"
+            mode="inline"
+            selectedKeys={[activeMenuKey]}
+            items={items}
+            onClick={() => setMobileMenuOpen(false)}
+            style={{
+              background: 'transparent',
+              paddingTop: 8,
+              fontWeight: 500,
+              flex: 1,
+            }}
+          />
+        </Drawer>
+      )}
 
-      <Layout style={{ background: '#fffaf5' }}>
-        <Header className="office-header" style={{ padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Space align="center" size="middle">
-            <Tooltip title={collapsed ? "Mở rộng thanh menu" : "Thu gọn thanh menu để xem bảng to hơn"}>
+      <Layout style={{ background: '#fffaf5', minWidth: 0, flex: 1 }}>
+        <Header
+          className="office-header"
+          style={{
+            padding: isCompactPhone ? '0 12px' : '0 20px',
+            height: isCompactPhone ? 56 : 64,
+            lineHeight: isCompactPhone ? '56px' : '64px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            minWidth: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: isCompactPhone ? 8 : 12, minWidth: 0, flex: 1 }}>
+            <Tooltip
+              title={
+                isDrawerNav
+                  ? 'Mở menu điều hướng'
+                  : collapsed
+                    ? 'Mở rộng thanh menu'
+                    : 'Thu gọn thanh menu để xem bảng to hơn'
+              }
+            >
               <Button
                 type="text"
-                icon={collapsed ? <MenuUnfoldOutlined style={{ fontSize: 18, color: '#ea580c' }} /> : <MenuFoldOutlined style={{ fontSize: 18, color: '#ea580c' }} />}
-                onClick={() => setCollapsed(!collapsed)}
+                aria-label={isDrawerNav ? 'Mở menu điều hướng' : 'Thu gọn hoặc mở rộng menu'}
+                icon={
+                  isDrawerNav ? (
+                    <MenuUnfoldOutlined style={{ fontSize: 18, color: '#ea580c' }} />
+                  ) : collapsed ? (
+                    <MenuUnfoldOutlined style={{ fontSize: 18, color: '#ea580c' }} />
+                  ) : (
+                    <MenuFoldOutlined style={{ fontSize: 18, color: '#ea580c' }} />
+                  )
+                }
+                onClick={() => {
+                  if (isDrawerNav) setMobileMenuOpen(true);
+                  else setCollapsed(!collapsed);
+                }}
                 style={{
                   width: 38,
                   height: 38,
@@ -168,28 +284,49 @@ export default function BackOfficeLayout() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  flexShrink: 0,
                 }}
               />
             </Tooltip>
-            <Typography.Title level={4} style={{ margin: 0, color: '#431407' }}>
-              {isManager ? 'Trung Tâm Điều Hành Cửa Hàng' : 'Bàn Làm Việc Nhân Viên'}
+            <Typography.Title
+              level={4}
+              style={{
+                margin: 0,
+                color: '#431407',
+                fontSize: isCompactPhone ? 15 : 18,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                minWidth: 0,
+              }}
+            >
+              {isCompactPhone
+                ? isManager
+                  ? 'Điều hành SnackShop'
+                  : 'Bàn làm việc NV'
+                : isManager
+                  ? 'Trung Tâm Điều Hành Cửa Hàng'
+                  : 'Bàn Làm Việc Nhân Viên'}
             </Typography.Title>
-            <Tag color={isManager ? 'gold' : 'green'} style={{ fontWeight: 700, borderRadius: 12 }}>
-              {roleLabels[role] || role}
-            </Tag>
-          </Space>
+            {!isCompactPhone && (
+              <Tag color={isManager ? 'gold' : 'green'} style={{ fontWeight: 700, borderRadius: 12, flexShrink: 0 }}>
+                {roleLabels[role] || role}
+              </Tag>
+            )}
+          </div>
 
-          <Space size="middle">
-            <SessionTimerWidget />
+          <Space size={isCompactPhone ? 6 : 'middle'} style={{ flexShrink: 0 }}>
+            {!isCompactPhone && <SessionTimerWidget />}
 
             <Link to="/">
               <Button 
                 type="default" 
                 icon={<ShopOutlined style={{ color: '#ea580c' }} />}
+                aria-label="Về cửa hàng"
                 style={{ borderRadius: 8, borderColor: '#fed7aa', fontWeight: 600 }}
               >
-                Về cửa hàng
+                {!isCompactPhone && 'Về cửa hàng'}
               </Button>
             </Link>
 
@@ -197,15 +334,16 @@ export default function BackOfficeLayout() {
               <Button 
                 type="text" 
                 icon={<UserOutlined style={{ color: '#ea580c' }} />}
+                aria-label="Tài khoản"
                 style={{ fontWeight: 600 }}
               >
-                {user?.hoTen || user?.ten || user?.email?.split('@')[0]}
+                {!isCompactPhone && (user?.hoTen || user?.ten || user?.email?.split('@')[0])}
               </Button>
             </Dropdown>
           </Space>
         </Header>
 
-        <Content className="office-content">
+        <Content className="office-content" style={{ minWidth: 0 }}>
           <Outlet />
         </Content>
       </Layout>

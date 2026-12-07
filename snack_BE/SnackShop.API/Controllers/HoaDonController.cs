@@ -33,6 +33,31 @@ public class HoaDonController : ControllerBase
     }
 
     /// <summary>
+    /// Danh sách nhân viên để lọc hóa đơn (Admin, Quản lý, Nhân viên)
+    /// </summary>
+    [HttpGet("nhan-vien")]
+    [Authorize(Roles = "admin,quan_ly,nhan_vien")]
+    [ProducesResponseType(typeof(List<NhanVienHoaDonOptionDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetNhanVienOptions(CancellationToken cancellationToken)
+    {
+        var result = await _donHangService.GetHoaDonNhanVienOptionsAsync(cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Xuất danh sách hóa đơn theo bộ lọc ra Excel (Admin, Quản lý, Nhân viên)
+    /// </summary>
+    [HttpGet("xuat-excel")]
+    [Authorize(Roles = "admin,quan_ly,nhan_vien")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportExcel([FromQuery] HoaDonFilterRequest request, CancellationToken cancellationToken)
+    {
+        var bytes = await _donHangService.ExportHoaDonExcelAsync(request, cancellationToken);
+        var fileName = $"DanhSach_HoaDon_{DateTime.UtcNow.AddHours(7):yyyyMMdd_HHmmss}.xlsx";
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    /// <summary>
     /// Xem thông tin hóa đơn theo mã hóa đơn, số hóa đơn hoặc mã đơn hàng (Admin, Quản lý, NV, Khách hàng)
     /// </summary>
     [HttpGet("{query}")]

@@ -31,7 +31,8 @@ public static class BaoCaoPdfExporter
         List<SanPhamBanChayDto>? topSpData,
         List<TopKhachHangDto>? topKhData = null,
         ThuChiTheoThangDto? thuChiThangData = null,
-        ThongKeNhanVienTheoQuyDto? nvQuyData = null)
+        ThongKeNhanVienTheoQuyDto? nvQuyData = null,
+        BaoCaoPhanTichTheoKyDto? phanTichTheoKyData = null)
     {
         var doc = Document.Create(container =>
         {
@@ -48,6 +49,12 @@ public static class BaoCaoPdfExporter
                     colContainer.Column(col =>
                     {
                         var isAll = string.IsNullOrEmpty(loaiBaoCao) || loaiBaoCao.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+                        if (isAll || loaiBaoCao!.Equals("phan-tich-theo-ky", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (phanTichTheoKyData != null)
+                                ComposePhanTichTheoKySection(col, phanTichTheoKyData);
+                        }
 
                         if (isAll || loaiBaoCao!.Equals("profit-quarter", StringComparison.OrdinalIgnoreCase))
                         {
@@ -725,5 +732,78 @@ public static class BaoCaoPdfExporter
             nv => nv.Q4,
             nv => nv.TongCong,
             summary);
+    }
+
+    // 10. PHÂN TÍCH THEO KỲ (QUÝ / THÁNG)
+    private static void ComposePhanTichTheoKySection(ColumnDescriptor col, BaoCaoPhanTichTheoKyDto data)
+    {
+        var objLabel = data.XemTheo switch
+        {
+            "nhan_vien" => "Nhân viên",
+            "khach_hang" => "Khách hàng",
+            _ => "Sản phẩm"
+        };
+        var columnPeriods = data.KyBaoCao == "nam" ? new List<KyBaoCaoMetaDto>() : data.KyList;
+        var kyLabel = data.KyBaoCao switch { "nam" => "NĂM", "thang" => "12 THÁNG", _ => "4 QUÝ" };
+        var fontSize = data.KyBaoCao == "thang" ? 7f : 8.5f;
+
+        col.Item().PaddingBottom(4).Text($"{data.NhanChiTieu.ToUpperInvariant()} THEO {kyLabel} (NĂM {data.Nam})")
+            .FontSize(11).Bold().FontColor("#9A3412");
+
+        col.Item().PaddingBottom(12).Table(table =>
+        {
+            table.ColumnsDefinition(cols =>
+            {
+                cols.ConstantColumn(28); // Hạng
+                cols.RelativeColumn(data.KyBaoCao == "thang" ? 2.8f : 3.4f); // Tên đối tượng
+                foreach (var _ in columnPeriods)
+                    cols.RelativeColumn(data.KyBaoCao == "thang" ? 1.35f : 1.8f);
+                cols.RelativeColumn(data.KyBaoCao == "thang" ? 1.6f : 2.1f); // Tổng năm
+            });
+
+            table.Header(header =>
+            {
+                header.Cell().Element(TableHeaderCell).Text("#").FontSize(fontSize).Bold().FontColor("#FFFFFF");
+                header.Cell().Element(TableHeaderCell).Text(objLabel).FontSize(fontSize).Bold().FontColor("#FFFFFF");
+                foreach (var ky in columnPeriods)
+                    header.Cell().Element(TableHeaderCell).Text(ky.Label).FontSize(fontSize).Bold().FontColor("#FFFFFF");
+                header.Cell().Element(TableHeaderCell).Text("Tổng năm").FontSize(fontSize).Bold().FontColor("#FFFFFF");
+            });
+
+            for (int i = 0; i < data.Items.Count; i++)
+            {
+                var item = data.Items[i];
+                bool isAlt = i % 2 == 1;
+
+                table.Cell().Element(c => TableDataCell(c, isAlt)).AlignCenter().Text(item.Hang.ToString()).FontSize(fontSize);
+                table.Cell().Element(c => TableDataCell(c, isAlt)).Text(item.TenDoiTuong).FontSize(fontSize);
+                foreach (var ky in columnPeriods)
+                {
+                    var val = item.GiaTriTheoKy.GetValueOrDefault(ky.Key, 0m);
+                    table.Cell().Element(c => TableDataCell(c, isAlt)).AlignRight().Text(FormatMoney(val)).FontSize(fontSize);
+                }
+                table.Cell().Element(c => TableDataCell(c, isAlt)).AlignRight().Text(FormatMoney(item.TongNam)).FontSize(fontSize).Bold();
+            }
+
+            // Tổng hiển thị
+            table.Cell().Element(TableSummaryCell).AlignCenter().Text("HT").FontSize(fontSize).Bold().FontColor("#9A3412");
+            table.Cell().Element(TableSummaryCell).Text($"Tổng đang hiển thị ({data.Items.Count})").FontSize(fontSize).Bold().FontColor("#9A3412");
+            foreach (var ky in columnPeriods)
+            {
+                var val = data.TongDangHienThi.GetValueOrDefault(ky.Key, 0m);
+                table.Cell().Element(TableSummaryCell).AlignRight().Text(FormatMoney(val)).FontSize(fontSize).Bold().FontColor("#9A3412");
+            }
+            table.Cell().Element(TableSummaryCell).AlignRight().Text(FormatMoney(data.TongDangHienThi.GetValueOrDefault("tongNam", 0m))).FontSize(fontSize).Bold().FontColor("#9A3412");
+
+            // Tổng toàn kỳ
+            table.Cell().Element(TableSummaryCell).AlignCenter().Text("TC").FontSize(fontSize).Bold().FontColor("#9A3412");
+            table.Cell().Element(TableSummaryCell).Text($"Tổng toàn kỳ ({data.TongSoDoiTuong})").FontSize(fontSize).Bold().FontColor("#9A3412");
+            foreach (var ky in columnPeriods)
+            {
+                var val = data.TongToanKy.GetValueOrDefault(ky.Key, 0m);
+                table.Cell().Element(TableSummaryCell).AlignRight().Text(FormatMoney(val)).FontSize(fontSize).Bold().FontColor("#9A3412");
+            }
+            table.Cell().Element(TableSummaryCell).AlignRight().Text(FormatMoney(data.TongToanKy.GetValueOrDefault("tongNam", 0m))).FontSize(fontSize).Bold().FontColor("#9A3412");
+        });
     }
 }

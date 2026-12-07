@@ -18,4 +18,7 @@ public interface IDonHangService
     Task<HoaDonDto> GetHoaDonByIdAsync(Guid hoaDonOrDonHangId, Guid? currentUserId, string? currentUserRole, CancellationToken cancellationToken = default);
     Task<PagedResult<HoaDonDto>> GetAllHoaDonAsync(HoaDonFilterRequest req, CancellationToken cancellationToken = default);
     Task<HoaDonDto> TraCuuHoaDonAsync(string query, Guid? currentUserId, string? currentUserRole, CancellationToken cancellationToken = default);
+    Task<List<NhanVienHoaDonOptionDto>> GetHoaDonNhanVienOptionsAsync(CancellationToken cancellationToken = default);
+    Task<byte[]> ExportDonHangExcelAsync(DonHangFilterRequest req, CancellationToken cancellationToken = default);
+    Task<byte[]> ExportHoaDonExcelAsync(HoaDonFilterRequest req, CancellationToken cancellationToken = default);
 }

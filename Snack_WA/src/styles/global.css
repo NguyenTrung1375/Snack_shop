@@ -485,6 +485,12 @@ a {
 .office-content {
   padding: 24px;
   background: transparent;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.office-layout .ant-layout {
+  min-width: 0;
 }
 
 /* Responsive tweaks */
@@ -515,7 +521,8 @@ a {
     grid-template-columns: 1fr;
   }
   .office-content {
-    padding: 16px;
+    padding: 8px;
+    overflow-x: hidden;
   }
 }
 

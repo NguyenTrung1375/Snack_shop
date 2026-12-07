@@ -1,4 +1,5 @@
 using AutoMapper;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using SnackShop.Application.Common;
@@ -189,49 +190,40 @@ public class DonHangService : IDonHangService
 
     public async Task<PagedResult<DonHangDto>> GetAllAsync(DonHangFilterRequest req, CancellationToken cancellationToken = default)
     {
-        var query = QueryDonHangWithDetails();
+        var baseQuery = BuildFilteredDonHangQuery(req);
 
-        if (req.MaKhachHang.HasValue)
-        {
-            query = query.Where(d => d.MaKhachHang == req.MaKhachHang.Value);
-        }
+        var total = await baseQuery.CountAsync(cancellationToken);
+        var tongTienSauLoc = await baseQuery.SumAsync(d => (decimal?)d.TongTienThanhToan, cancellationToken) ?? 0m;
 
-        if (!string.IsNullOrWhiteSpace(req.TrangThai))
-        {
-            var status = ParseTrangThaiDonHang(req.TrangThai);
-            query = query.Where(d => d.TrangThaiDonHang == status);
-        }
-
-        if (req.TuNgay.HasValue)
-        {
-            query = query.Where(d => d.NgayTao >= req.TuNgay.Value);
-        }
-
-        if (req.DenNgay.HasValue)
-        {
-            query = query.Where(d => d.NgayTao <= req.DenNgay.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(req.Keyword))
-        {
-            var kw = req.Keyword.Trim();
-            query = query.Where(d => d.MaCode.Contains(kw) ||
-                                     d.TenNguoiNhan.Contains(kw) ||
-                                     d.SdtNguoiNhan.Contains(kw));
-        }
-
-        var total = await query.CountAsync(cancellationToken);
         var page = req.Page > 0 ? req.Page : 1;
         var pageSize = req.PageSize > 0 ? req.PageSize : 20;
 
-        var items = await query
-            .OrderByDescending(d => d.NgayTao)
+        var pagedIds = await ApplyDonHangSort(baseQuery, req.SortBy)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .Select(d => d.MaDonHang)
             .ToListAsync(cancellationToken);
 
-        var dtos = _mapper.Map<List<DonHangDto>>(items);
-        return new PagedResult<DonHangDto>(dtos, total, page, pageSize);
+        List<DonHangDto> dtos;
+        if (pagedIds.Count == 0)
+        {
+            dtos = new List<DonHangDto>();
+        }
+        else
+        {
+            var items = await QueryDonHangWithDetails()
+                .Where(d => pagedIds.Contains(d.MaDonHang))
+                .ToListAsync(cancellationToken);
+
+            var byId = items.ToDictionary(x => x.MaDonHang);
+            var orderedItems = pagedIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+            dtos = _mapper.Map<List<DonHangDto>>(orderedItems);
+        }
+
+        return new PagedResult<DonHangDto>(dtos, total, page, pageSize)
+        {
+            TongTienSauLoc = tongTienSauLoc
+        };
     }
 
     public async Task<DonHangDto> CapNhatTrangThaiAsync(Guid id, CapNhatTrangThaiDonHangRequest req, Guid currentUserId, CancellationToken cancellationToken = default)
@@ -389,46 +381,311 @@ public class DonHangService : IDonHangService
 
     public async Task<PagedResult<HoaDonDto>> GetAllHoaDonAsync(HoaDonFilterRequest req, CancellationToken cancellationToken = default)
     {
-        var query = QueryHoaDonWithDetails();
+        var baseQuery = BuildFilteredHoaDonQuery(req);
 
-        var search = (req.Search ?? req.Keyword)?.Trim();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query = query.Where(h =>
-                h.SoHoaDon.Contains(search) ||
-                h.DonHang.MaCode.Contains(search) ||
-                h.DonHang.TenNguoiNhan.Contains(search) ||
-                h.DonHang.SdtNguoiNhan.Contains(search));
-        }
-
-        if (req.TuNgay.HasValue)
-        {
-            query = query.Where(h => h.NgayXuatHoaDon >= req.TuNgay.Value);
-        }
-
-        if (req.DenNgay.HasValue)
-        {
-            query = query.Where(h => h.NgayXuatHoaDon <= req.DenNgay.Value);
-        }
-
-        var total = await query.CountAsync(cancellationToken);
+        var total = await baseQuery.CountAsync(cancellationToken);
+        var tongTienSauLoc = await baseQuery.SumAsync(h => (decimal?)h.TongTien, cancellationToken) ?? 0m;
 
         var page = req.Page > 0 ? req.Page : 1;
         var pageSize = req.PageSize > 0 ? req.PageSize : 20;
 
-        var items = await query
-            .OrderByDescending(h => h.NgayXuatHoaDon)
+        var pagedIds = await ApplyHoaDonSort(baseQuery, req.SortBy)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .Select(h => h.MaHoaDon)
             .ToListAsync(cancellationToken);
+
+        List<HoaDonDto> dtos;
+        if (pagedIds.Count == 0)
+        {
+            dtos = new List<HoaDonDto>();
+        }
+        else
+        {
+            var items = await QueryHoaDonWithDetails()
+                .Where(h => pagedIds.Contains(h.MaHoaDon))
+                .ToListAsync(cancellationToken);
+
+            var byId = items.ToDictionary(x => x.MaHoaDon);
+            var orderedItems = pagedIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+            dtos = _mapper.Map<List<HoaDonDto>>(orderedItems);
+        }
 
         return new PagedResult<HoaDonDto>
         {
-            Items = _mapper.Map<List<HoaDonDto>>(items),
+            Items = dtos,
             TotalCount = total,
             Page = page,
-            PageSize = pageSize
+            PageSize = pageSize,
+            TongTienSauLoc = tongTienSauLoc
         };
+    }
+
+    public async Task<List<NhanVienHoaDonOptionDto>> GetHoaDonNhanVienOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        var employees = await _db.NhanViens
+            .AsNoTracking()
+            .Include(nv => nv.NguoiDung)
+            .OrderBy(nv => nv.NguoiDung.Ten)
+            .ThenBy(nv => nv.NguoiDung.HoLot)
+            .Select(nv => new
+            {
+                nv.MaNguoiDung,
+                nv.NguoiDung.HoLot,
+                nv.NguoiDung.Ten
+            })
+            .ToListAsync(cancellationToken);
+
+        return employees
+            .Select(nv => new NhanVienHoaDonOptionDto
+            {
+                MaNhanVien = nv.MaNguoiDung.ToString(),
+                TenNhanVien = $"{nv.HoLot} {nv.Ten}".Trim()
+            })
+            .ToList();
+    }
+
+    public async Task<byte[]> ExportDonHangExcelAsync(DonHangFilterRequest req, CancellationToken cancellationToken = default)
+    {
+        var orders = await ApplyDonHangSort(BuildFilteredDonHangQuery(req), req.SortBy)
+            .Select(d => new
+            {
+                d.MaCode,
+                d.NgayTao,
+                d.TenNguoiNhan,
+                d.SdtNguoiNhan,
+                d.DiaChiGiaoHang,
+                d.PhuongThucThanhToan,
+                d.TrangThaiThanhToan,
+                d.TrangThaiDonHang,
+                d.TienHang,
+                d.TienGiamGia,
+                d.PhiVanChuyen,
+                d.TongTienThanhToan,
+                SoHoaDon = d.HoaDon != null ? d.HoaDon.SoHoaDon : null
+            })
+            .ToListAsync(cancellationToken);
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("DanhSachDonHang");
+
+        const int colSpan = 14;
+        ws.Cell(1, 1).Value = "SNACKSHOP - DANH SÁCH ĐƠN HÀNG THEO BỘ LỌC";
+        ws.Range(1, 1, 1, colSpan).Merge();
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        ws.Cell(1, 1).Style.Font.FontSize = 14;
+        ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#EA580C");
+
+        var filterNotes = new List<string> { $"Ngày xuất: {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}" };
+        if (!string.IsNullOrWhiteSpace(req.Keyword)) filterNotes.Add($"Từ khóa: {req.Keyword.Trim()}");
+        if (!string.IsNullOrWhiteSpace(req.TrangThai)) filterNotes.Add($"Trạng thái đơn: {FormatOrderStatusLabel(ParseTrangThaiDonHang(req.TrangThai))}");
+        if (!string.IsNullOrWhiteSpace(req.TrangThaiThanhToan)) filterNotes.Add($"Thanh toán: {FormatPaymentStatusLabel(ParseTrangThaiThanhToan(req.TrangThaiThanhToan))}");
+        if (req.TuNgay.HasValue || req.DenNgay.HasValue)
+        {
+            filterNotes.Add($"Ngày tạo: {(req.TuNgay.HasValue ? ToVnDate(req.TuNgay.Value).ToString("dd/MM/yyyy") : "...")} - {(req.DenNgay.HasValue ? ToVnDate(req.DenNgay.Value).ToString("dd/MM/yyyy") : "...")}");
+        }
+        ws.Cell(2, 1).Value = string.Join(" | ", filterNotes);
+        ws.Range(2, 1, 2, colSpan).Merge();
+        ws.Cell(2, 1).Style.Font.Italic = true;
+        ws.Cell(2, 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
+
+        ws.Cell(3, 1).Value = $"Tổng số đơn: {orders.Count} | Tổng giá trị đơn: {orders.Sum(x => x.TongTienThanhToan):N0} ₫";
+        ws.Range(3, 1, 3, colSpan).Merge();
+        ws.Cell(3, 1).Style.Font.Bold = true;
+
+        var headers = new[]
+        {
+            "STT", "Mã đơn hàng", "Ngày tạo", "Người nhận", "Số điện thoại",
+            "Địa chỉ giao", "Phương thức TT", "Thanh toán", "Trạng thái đơn",
+            "Tiền hàng", "Giảm giá", "Phí giao", "Tổng phải trả", "Số hóa đơn"
+        };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            var cell = ws.Cell(5, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Font.FontColor = XLColor.White;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#EA580C");
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        }
+
+        int row = 6;
+        for (int i = 0; i < orders.Count; i++)
+        {
+            var o = orders[i];
+            ws.Cell(row, 1).Value = i + 1;
+            ws.Cell(row, 2).Value = o.MaCode;
+            ws.Cell(row, 3).Value = FormatStoredUtcToVnString(o.NgayTao);
+            ws.Cell(row, 4).Value = o.TenNguoiNhan;
+            ws.Cell(row, 5).Value = o.SdtNguoiNhan;
+            ws.Cell(row, 6).Value = o.DiaChiGiaoHang;
+            ws.Cell(row, 7).Value = FormatPaymentMethodLabel(o.PhuongThucThanhToan);
+            ws.Cell(row, 8).Value = FormatPaymentStatusLabel(o.TrangThaiThanhToan);
+            ws.Cell(row, 9).Value = FormatOrderStatusLabel(o.TrangThaiDonHang);
+            ws.Cell(row, 10).Value = (double)o.TienHang;
+            ws.Cell(row, 11).Value = (double)o.TienGiamGia;
+            ws.Cell(row, 12).Value = (double)o.PhiVanChuyen;
+            ws.Cell(row, 13).Value = (double)o.TongTienThanhToan;
+            ws.Cell(row, 14).Value = o.SoHoaDon ?? string.Empty;
+
+            for (int c = 10; c <= 13; c++)
+            {
+                ws.Cell(row, c).Style.NumberFormat.Format = "#,##0 \"₫\"";
+                ws.Cell(row, c).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+            for (int c = 1; c <= colSpan; c++)
+            {
+                ws.Cell(row, c).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                ws.Cell(row, c).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+            }
+            row++;
+        }
+
+        ws.Cell(row, 1).Value = $"TỔNG CỘNG ({orders.Count} đơn)";
+        ws.Range(row, 1, row, 9).Merge();
+        ws.Cell(row, 10).Value = (double)orders.Sum(x => x.TienHang);
+        ws.Cell(row, 11).Value = (double)orders.Sum(x => x.TienGiamGia);
+        ws.Cell(row, 12).Value = (double)orders.Sum(x => x.PhiVanChuyen);
+        ws.Cell(row, 13).Value = (double)orders.Sum(x => x.TongTienThanhToan);
+        for (int c = 1; c <= colSpan; c++)
+        {
+            var cell = ws.Cell(row, c);
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFEDD5");
+            cell.Style.Font.FontColor = XLColor.FromHtml("#9A3412");
+            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            if (c >= 10 && c <= 13)
+            {
+                cell.Style.NumberFormat.Format = "#,##0 \"₫\"";
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+        }
+
+        ws.Columns().AdjustToContents();
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public async Task<byte[]> ExportHoaDonExcelAsync(HoaDonFilterRequest req, CancellationToken cancellationToken = default)
+    {
+        var invoices = await ApplyHoaDonSort(BuildFilteredHoaDonQuery(req), req.SortBy)
+            .Select(h => new
+            {
+                h.SoHoaDon,
+                MaCodeDonHang = h.DonHang.MaCode,
+                h.NgayXuatHoaDon,
+                KhHoLot = h.DonHang.KhachHang != null && h.DonHang.KhachHang.NguoiDung != null
+                    ? h.DonHang.KhachHang.NguoiDung.HoLot
+                    : null,
+                KhTen = h.DonHang.KhachHang != null && h.DonHang.KhachHang.NguoiDung != null
+                    ? h.DonHang.KhachHang.NguoiDung.Ten
+                    : null,
+                TenNguoiNhan = h.DonHang.TenNguoiNhan,
+                SdtKhachHang = h.DonHang.SdtNguoiNhan,
+                NvHoLot = h.NhanVien != null && h.NhanVien.NguoiDung != null
+                    ? h.NhanVien.NguoiDung.HoLot
+                    : null,
+                NvTen = h.NhanVien != null && h.NhanVien.NguoiDung != null
+                    ? h.NhanVien.NguoiDung.Ten
+                    : null,
+                h.DonHang.PhuongThucThanhToan,
+                h.TongTien
+            })
+            .ToListAsync(cancellationToken);
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("DanhSachHoaDon");
+
+        const int colSpan = 9;
+        ws.Cell(1, 1).Value = "SNACKSHOP - DANH SÁCH HÓA ĐƠN THEO BỘ LỌC";
+        ws.Range(1, 1, 1, colSpan).Merge();
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        ws.Cell(1, 1).Style.Font.FontSize = 14;
+        ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#EA580C");
+
+        var search = (req.Search ?? req.Keyword)?.Trim();
+        var filterNotes = new List<string> { $"Ngày xuất tệp: {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}" };
+        if (!string.IsNullOrWhiteSpace(search)) filterNotes.Add($"Từ khóa: {search}");
+        if (!string.IsNullOrWhiteSpace(req.MaNhanVien)) filterNotes.Add($"Nhân viên: {req.MaNhanVien}");
+        if (req.TuNgay.HasValue || req.DenNgay.HasValue)
+        {
+            filterNotes.Add($"Ngày xuất HĐ: {(req.TuNgay.HasValue ? ToVnDate(req.TuNgay.Value).ToString("dd/MM/yyyy") : "...")} - {(req.DenNgay.HasValue ? ToVnDate(req.DenNgay.Value).ToString("dd/MM/yyyy") : "...")}");
+        }
+        ws.Cell(2, 1).Value = string.Join(" | ", filterNotes);
+        ws.Range(2, 1, 2, colSpan).Merge();
+        ws.Cell(2, 1).Style.Font.Italic = true;
+        ws.Cell(2, 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
+
+        ws.Cell(3, 1).Value = $"Tổng số hóa đơn: {invoices.Count} | Tổng tiền hóa đơn: {invoices.Sum(x => x.TongTien):N0} ₫";
+        ws.Range(3, 1, 3, colSpan).Merge();
+        ws.Cell(3, 1).Style.Font.Bold = true;
+
+        var headers = new[]
+        {
+            "STT", "Số hóa đơn", "Mã đơn hàng", "Ngày xuất HĐ", "Khách hàng",
+            "Số điện thoại", "Nhân viên xuất", "Phương thức TT", "Tổng tiền hóa đơn"
+        };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            var cell = ws.Cell(5, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Font.FontColor = XLColor.White;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#EA580C");
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        }
+
+        int row = 6;
+        for (int i = 0; i < invoices.Count; i++)
+        {
+            var inv = invoices[i];
+            var tenKh = $"{inv.KhHoLot} {inv.KhTen}".Trim();
+            if (string.IsNullOrWhiteSpace(tenKh)) tenKh = inv.TenNguoiNhan;
+            var tenNv = $"{inv.NvHoLot} {inv.NvTen}".Trim();
+            ws.Cell(row, 1).Value = i + 1;
+            ws.Cell(row, 2).Value = inv.SoHoaDon;
+            ws.Cell(row, 3).Value = inv.MaCodeDonHang;
+            ws.Cell(row, 4).Value = FormatStoredUtcToVnString(inv.NgayXuatHoaDon);
+            ws.Cell(row, 5).Value = string.IsNullOrWhiteSpace(tenKh) ? "Khách vãng lai" : tenKh;
+            ws.Cell(row, 6).Value = inv.SdtKhachHang;
+            ws.Cell(row, 7).Value = string.IsNullOrWhiteSpace(tenNv) ? "Chưa ghi nhận nhân viên" : tenNv;
+            ws.Cell(row, 8).Value = FormatPaymentMethodLabel(inv.PhuongThucThanhToan);
+            ws.Cell(row, 9).Value = (double)inv.TongTien;
+
+            ws.Cell(row, 9).Style.NumberFormat.Format = "#,##0 \"₫\"";
+            ws.Cell(row, 9).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            for (int c = 1; c <= colSpan; c++)
+            {
+                ws.Cell(row, c).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                ws.Cell(row, c).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+            }
+            row++;
+        }
+
+        ws.Cell(row, 1).Value = $"TỔNG CỘNG ({invoices.Count} hóa đơn)";
+        ws.Range(row, 1, row, 8).Merge();
+        ws.Cell(row, 9).Value = (double)invoices.Sum(x => x.TongTien);
+        for (int c = 1; c <= colSpan; c++)
+        {
+            var cell = ws.Cell(row, c);
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFEDD5");
+            cell.Style.Font.FontColor = XLColor.FromHtml("#9A3412");
+            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            if (c == 9)
+            {
+                cell.Style.NumberFormat.Format = "#,##0 \"₫\"";
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+        }
+
+        ws.Columns().AdjustToContents();
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
     }
 
     public async Task<HoaDonDto> TraCuuHoaDonAsync(string query, Guid? currentUserId, string? currentUserRole, CancellationToken cancellationToken = default)
@@ -795,6 +1052,167 @@ public class DonHangService : IDonHangService
             _ => throw new AppException($"Trạng thái thanh toán '{value}' không hợp lệ. Hỗ trợ: chua_thanh_toan, da_thanh_toan, da_hoan_tien.", StatusCodes.Status400BadRequest)
         };
     }
+
+    private IQueryable<DonHang> BuildFilteredDonHangQuery(DonHangFilterRequest req)
+    {
+        var query = _db.DonHangs.AsNoTracking();
+
+        if (req.MaKhachHang.HasValue)
+        {
+            query = query.Where(d => d.MaKhachHang == req.MaKhachHang.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.TrangThai))
+        {
+            var status = ParseTrangThaiDonHang(req.TrangThai);
+            query = query.Where(d => d.TrangThaiDonHang == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.TrangThaiThanhToan))
+        {
+            var paymentStatus = ParseTrangThaiThanhToan(req.TrangThaiThanhToan);
+            query = query.Where(d => d.TrangThaiThanhToan == paymentStatus);
+        }
+
+        if (req.TuNgay.HasValue)
+        {
+            var startUtc = ToUtcStartOfVnDay(req.TuNgay.Value);
+            query = query.Where(d => d.NgayTao >= startUtc);
+        }
+
+        if (req.DenNgay.HasValue)
+        {
+            var endUtc = ToUtcExclusiveEndOfVnDay(req.DenNgay.Value);
+            query = query.Where(d => d.NgayTao < endUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.Keyword))
+        {
+            var kw = req.Keyword.Trim();
+            query = query.Where(d => d.MaCode.Contains(kw) ||
+                                     d.TenNguoiNhan.Contains(kw) ||
+                                     d.SdtNguoiNhan.Contains(kw));
+        }
+
+        return query;
+    }
+
+    private static IQueryable<DonHang> ApplyDonHangSort(IQueryable<DonHang> query, string? sortBy)
+    {
+        var normalized = (sortBy ?? "ngay_tao_desc").Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "ngay_tao_asc" => query.OrderBy(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+            "tong_tien_desc" => query.OrderByDescending(d => d.TongTienThanhToan).ThenByDescending(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+            "tong_tien_asc" => query.OrderBy(d => d.TongTienThanhToan).ThenByDescending(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+            _ => query.OrderByDescending(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+        };
+    }
+
+    private IQueryable<HoaDon> BuildFilteredHoaDonQuery(HoaDonFilterRequest req)
+    {
+        var query = _db.HoaDons.AsNoTracking();
+
+        var search = (req.Search ?? req.Keyword)?.Trim();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(h =>
+                h.SoHoaDon.Contains(search) ||
+                h.DonHang.MaCode.Contains(search) ||
+                h.DonHang.TenNguoiNhan.Contains(search) ||
+                h.DonHang.SdtNguoiNhan.Contains(search) ||
+                (h.DonHang.KhachHang != null && h.DonHang.KhachHang.NguoiDung != null &&
+                 ((h.DonHang.KhachHang.NguoiDung.HoLot + " " + h.DonHang.KhachHang.NguoiDung.Ten).Contains(search) ||
+                  (h.DonHang.KhachHang.NguoiDung.SoDienThoai != null && h.DonHang.KhachHang.NguoiDung.SoDienThoai.Contains(search)))));
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.MaNhanVien))
+        {
+            var nvFilter = req.MaNhanVien.Trim();
+            if (nvFilter.Equals("unassigned", StringComparison.OrdinalIgnoreCase) ||
+                nvFilter.Equals("chua_ghi_nhan", StringComparison.OrdinalIgnoreCase) ||
+                nvFilter.Equals("null", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(h => h.MaNhanVien == null);
+            }
+            else if (Guid.TryParse(nvFilter, out var nvGuid))
+            {
+                query = query.Where(h => h.MaNhanVien == nvGuid);
+            }
+        }
+
+        if (req.TuNgay.HasValue)
+        {
+            var startUtc = ToUtcStartOfVnDay(req.TuNgay.Value);
+            query = query.Where(h => h.NgayXuatHoaDon >= startUtc);
+        }
+
+        if (req.DenNgay.HasValue)
+        {
+            var endUtc = ToUtcExclusiveEndOfVnDay(req.DenNgay.Value);
+            query = query.Where(h => h.NgayXuatHoaDon < endUtc);
+        }
+
+        return query;
+    }
+
+    private static IQueryable<HoaDon> ApplyHoaDonSort(IQueryable<HoaDon> query, string? sortBy)
+    {
+        var normalized = (sortBy ?? "ngay_xuat_desc").Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "ngay_xuat_asc" => query.OrderBy(h => h.NgayXuatHoaDon).ThenBy(h => h.MaHoaDon),
+            "tong_tien_desc" => query.OrderByDescending(h => h.TongTien).ThenByDescending(h => h.NgayXuatHoaDon).ThenBy(h => h.MaHoaDon),
+            "tong_tien_asc" => query.OrderBy(h => h.TongTien).ThenByDescending(h => h.NgayXuatHoaDon).ThenBy(h => h.MaHoaDon),
+            _ => query.OrderByDescending(h => h.NgayXuatHoaDon).ThenBy(h => h.MaHoaDon),
+        };
+    }
+
+    private static DateTime ToVnDate(DateTime dt) => dt.Kind switch
+    {
+        DateTimeKind.Utc => dt.AddHours(7).Date,
+        DateTimeKind.Local => dt.ToUniversalTime().AddHours(7).Date,
+        _ => dt.Date
+    };
+
+    private static DateTime ToUtcStartOfVnDay(DateTime dt) =>
+        DateTime.SpecifyKind(ToVnDate(dt).AddHours(-7), DateTimeKind.Utc);
+
+    private static DateTime ToUtcExclusiveEndOfVnDay(DateTime dt) =>
+        DateTime.SpecifyKind(ToVnDate(dt).AddDays(1).AddHours(-7), DateTimeKind.Utc);
+
+    private static string FormatStoredUtcToVnString(DateTime dt)
+    {
+        var vn = dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime().AddHours(7) : dt.AddHours(7);
+        return vn.ToString("dd/MM/yyyy HH:mm");
+    }
+
+    private static string FormatOrderStatusLabel(TrangThaiDonHang status) => status switch
+    {
+        TrangThaiDonHang.ChoXacNhan => "Chờ xác nhận",
+        TrangThaiDonHang.DaXacNhan => "Đã xác nhận",
+        TrangThaiDonHang.DangGiao => "Đang giao",
+        TrangThaiDonHang.DaGiao => "Đã giao",
+        TrangThaiDonHang.DaHuy => "Đã hủy",
+        _ => status.ToSnakeCase()
+    };
+
+    private static string FormatPaymentStatusLabel(TrangThaiThanhToan status) => status switch
+    {
+        TrangThaiThanhToan.ChuaThanhToan => "Chưa thanh toán",
+        TrangThaiThanhToan.DaThanhToan => "Đã thanh toán",
+        TrangThaiThanhToan.DaHoanTien => "Đã hoàn tiền",
+        _ => status.ToSnakeCase()
+    };
+
+    private static string FormatPaymentMethodLabel(PhuongThucThanhToan method) => method switch
+    {
+        PhuongThucThanhToan.Cod => "COD",
+        PhuongThucThanhToan.ChuyenKhoan => "Chuyển khoản",
+        PhuongThucThanhToan.ViDienTu => "Ví điện tử",
+        PhuongThucThanhToan.The => "Thẻ",
+        _ => method.ToSnakeCase()
+    };
 
     #endregion
 }

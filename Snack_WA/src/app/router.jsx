@@ -8,7 +8,6 @@ import AuthLayout from '../layouts/AuthLayout';
 import RequireAuth from '../shared/auth/RequireAuth';
 import RequireRole from '../shared/auth/RequireRole';
 import { ROLES } from '../shared/constants/roles';
-import ModulePage from '../shared/components/ModulePage';
 import { ForbiddenPage, NotFoundPage } from '../pages/errors/ErrorPages';
 
 const HomePage = lazy(() => import('../pages/store/HomePage'));
@@ -34,11 +33,11 @@ const ImportOrderManagerPage = lazy(() => import('../pages/backoffice/ImportOrde
 const LowStockManagerPage = lazy(() => import('../pages/backoffice/LowStockManagerPage'));
 const ReportManagerPage = lazy(() => import('../pages/backoffice/ReportManagerPage'));
 const OrderManagerPage = lazy(() => import('../pages/backoffice/OrderManagerPage'));
+const BackOfficeOrderDetailPage = lazy(() => import('../pages/backoffice/BackOfficeOrderDetailPage'));
 const InvoiceManagerPage = lazy(() => import('../pages/backoffice/InvoiceManagerPage'));
 const EmployeeManagerPage = lazy(() => import('../pages/backoffice/EmployeeManagerPage'));
 
 const Load = ({ children }) => <Suspense fallback={<div className="app-loading"><Spin size="large" /></div>}>{children}</Suspense>;
-const Page = (props) => <ModulePage {...props} />;
 const CustomerOnly = ({ children }) => <RequireAuth><RequireRole roles={[ROLES.KHACH_HANG, ROLES.NHAN_VIEN, ROLES.QUAN_LY]}>{children}</RequireRole></RequireAuth>;
 const BackOfficeOnly = ({ children }) => <RequireAuth><RequireRole roles={[ROLES.NHAN_VIEN, ROLES.QUAN_LY]}>{children}</RequireRole></RequireAuth>;
 const ManagerOnly = ({ children }) => <RequireAuth><RequireRole roles={[ROLES.QUAN_LY]}>{children}</RequireRole></RequireAuth>;
@@ -68,7 +67,7 @@ export default function AppRouter() {
       
       {/* Vận hành chung (Nhân viên, Quản lý) */}
       <Route path="don-hang" element={<Load><OrderManagerPage /></Load>} />
-      <Route path="don-hang/:id" element={<Page title="Chi tiết đơn hàng" description="Thông tin xử lý và lịch sử trạng thái." api="GET /api/don-hang/:id" />} />
+      <Route path="don-hang/:id" element={<Load><BackOfficeOrderDetailPage /></Load>} />
       <Route path="hoa-don" element={<Load><InvoiceManagerPage /></Load>} />
       
       {/* Quản lý chuyên sâu (Chỉ Quản lý) */}

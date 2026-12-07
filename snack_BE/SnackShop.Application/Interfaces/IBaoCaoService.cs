@@ -26,7 +26,32 @@ public interface IBaoCaoService
     // d) Thống kê tổng tiền HĐ theo Sản phẩm & Quý - năm
     Task<ThongKeSanPhamTheoQuyDto> GetDoanhThuSanPhamTheoQuyAsync(int nam, CancellationToken cancellationToken = default);
 
+    // Phân tích doanh thu theo kỳ (Sản phẩm / Nhân viên / Khách hàng × Quý / Tháng)
+    Task<BaoCaoPhanTichTheoKyDto> GetPhanTichTheoKyAsync(
+        int? nam = null,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default);
+
     // Xuất báo cáo ra định dạng file Excel và PDF
-    Task<byte[]> ExportExcelAsync(string? loaiBaoCao, int? nam, DateTime? tuNgay, DateTime? denNgay, CancellationToken cancellationToken = default);
-    Task<byte[]> ExportPdfAsync(string? loaiBaoCao, int? nam, DateTime? tuNgay, DateTime? denNgay, CancellationToken cancellationToken = default);
+    Task<byte[]> ExportExcelAsync(
+        string? loaiBaoCao,
+        int? nam,
+        DateTime? tuNgay,
+        DateTime? denNgay,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default);
+
+    Task<byte[]> ExportPdfAsync(
+        string? loaiBaoCao,
+        int? nam,
+        DateTime? tuNgay,
+        DateTime? denNgay,
+        string? xemTheo = null,
+        string? kyBaoCao = null,
+        string? hienThi = null,
+        CancellationToken cancellationToken = default);
 }

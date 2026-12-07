@@ -22,7 +22,8 @@ export const cancelOrder = (id, payload) => {
 };
 
 // Management APIs
-export const getOrders = (params) => apiClient.get('/don-hang', { params }).then((response) => response.data);
+export const getOrders = (params, config = {}) => apiClient.get('/don-hang', { params, ...config }).then((response) => response.data);
+export const exportOrdersExcel = (params) => apiClient.get('/don-hang/xuat-excel', { params, responseType: 'blob' });
 export const updateOrderStatus = (id, status) => {
   const payload = typeof status === 'object' ? status : { trangThaiDonHang: status, trangThai: status };
   return apiClient.patch(`/don-hang/${id}/trang-thai`, payload).then((response) => response.data);
@@ -31,5 +32,7 @@ export const updateOrderPayment = (id, payload) => apiClient.patch(`/don-hang/${
 export const generateInvoice = (id) => apiClient.post(`/don-hang/${id}/hoa-don`).then((response) => response.data);
 
 // Invoice APIs
-export const getInvoices = (params) => apiClient.get('/hoa-don', { params }).then((response) => response.data);
+export const getInvoices = (params, config = {}) => apiClient.get('/hoa-don', { params, ...config }).then((response) => response.data);
+export const exportInvoicesExcel = (params) => apiClient.get('/hoa-don/xuat-excel', { params, responseType: 'blob' });
+export const getInvoiceEmployees = (config = {}) => apiClient.get('/hoa-don/nhan-vien', config).then((response) => response.data);
 export const getInvoice = (id) => apiClient.get(`/hoa-don/${encodeURIComponent(id)}`).then((response) => response.data);

@@ -108,6 +108,19 @@ public class DonHangController : ApiControllerBase
     }
 
     /// <summary>
+    /// Xuất danh sách đơn hàng theo bộ lọc ra Excel (Admin, Quản lý, Nhân viên)
+    /// </summary>
+    [HttpGet("xuat-excel")]
+    [Authorize(Roles = "admin,quan_ly,nhan_vien")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportExcel([FromQuery] DonHangFilterRequest request, CancellationToken cancellationToken)
+    {
+        var bytes = await _donHangService.ExportDonHangExcelAsync(request, cancellationToken);
+        var fileName = $"DanhSach_DonHang_{DateTime.UtcNow.AddHours(7):yyyyMMdd_HHmmss}.xlsx";
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    /// <summary>
     /// Chuyển trạng thái đơn hàng theo luồng hợp lệ (Admin, Nhân viên)
     /// </summary>
     [HttpPatch("{id}/trang-thai")]

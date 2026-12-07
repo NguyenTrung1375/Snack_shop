@@ -150,6 +150,20 @@ public class BaoCaoController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>Phân tích doanh thu theo kỳ (Sản phẩm / Nhân viên / Khách hàng × Quý / Tháng)</summary>
+    [HttpGet("phan-tich-theo-ky")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPhanTichTheoKy(
+        [FromQuery] int? nam = null,
+        [FromQuery] string? xemTheo = null,
+        [FromQuery] string? kyBaoCao = null,
+        [FromQuery] string? hienThi = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _baoCaoService.GetPhanTichTheoKyAsync(nam, xemTheo, kyBaoCao, hienThi, cancellationToken);
+        return Ok(result);
+    }
+
     /// <summary>Xuất báo cáo thống kê ra file Excel (.xlsx)</summary>
     [HttpGet("xuat-excel")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -158,9 +172,12 @@ public class BaoCaoController : ControllerBase
         [FromQuery] int? nam = null,
         [FromQuery] DateTime? tuNgay = null,
         [FromQuery] DateTime? denNgay = null,
+        [FromQuery] string? xemTheo = null,
+        [FromQuery] string? kyBaoCao = null,
+        [FromQuery] string? hienThi = null,
         CancellationToken cancellationToken = default)
     {
-        var bytes = await _baoCaoService.ExportExcelAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var bytes = await _baoCaoService.ExportExcelAsync(loaiBaoCao, nam, tuNgay, denNgay, xemTheo, kyBaoCao, hienThi, cancellationToken);
         var prefix = string.IsNullOrEmpty(loaiBaoCao) ? "TongHop" : loaiBaoCao;
         var fileName = $"BaoCao_{prefix}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
@@ -174,9 +191,12 @@ public class BaoCaoController : ControllerBase
         [FromQuery] int? nam = null,
         [FromQuery] DateTime? tuNgay = null,
         [FromQuery] DateTime? denNgay = null,
+        [FromQuery] string? xemTheo = null,
+        [FromQuery] string? kyBaoCao = null,
+        [FromQuery] string? hienThi = null,
         CancellationToken cancellationToken = default)
     {
-        var bytes = await _baoCaoService.ExportPdfAsync(loaiBaoCao, nam, tuNgay, denNgay, cancellationToken);
+        var bytes = await _baoCaoService.ExportPdfAsync(loaiBaoCao, nam, tuNgay, denNgay, xemTheo, kyBaoCao, hienThi, cancellationToken);
         var prefix = string.IsNullOrEmpty(loaiBaoCao) ? "TongHop" : loaiBaoCao;
         var fileName = $"BaoCao_{prefix}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf";
         return File(bytes, "application/pdf", fileName);

@@ -54,3 +54,9 @@ export const useProductQuarterReport = (params) => useQuery({
   queryKey: ['report-product-quarter', params],
   queryFn: () => api.getProductQuarterReport(params)
 });
+
+// Phân tích theo kỳ (Sản phẩm / Nhân viên / Khách hàng × Quý / Tháng)
+export const usePeriodAnalysisReport = (params) => useQuery({
+  queryKey: ['report-period-analysis', params],
+  queryFn: ({ signal }) => api.getPeriodAnalysisReport(params, { signal })
+});

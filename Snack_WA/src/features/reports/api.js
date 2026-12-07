@@ -20,6 +20,10 @@ export const getCustomerReport = (params) => apiClient.get('/bao-cao/doanh-thu-t
 // d) Thống kê tổng tiền HĐ theo Sản phẩm & Quý - năm
 export const getProductQuarterReport = (params) => apiClient.get('/bao-cao/doanh-thu-theo-san-pham-quy', { params }).then(r => r.data);
 
+// Phân tích theo kỳ (Sản phẩm / Nhân viên / Khách hàng × Quý / Tháng)
+export const getPeriodAnalysisReport = (params, config = {}) =>
+  apiClient.get('/bao-cao/phan-tich-theo-ky', { params, ...config }).then(r => r.data);
+
 // Xuất file Excel và PDF
 export const exportReportExcel = (params) =>
   apiClient.get('/bao-cao/xuat-excel', { params, responseType: 'blob' });
