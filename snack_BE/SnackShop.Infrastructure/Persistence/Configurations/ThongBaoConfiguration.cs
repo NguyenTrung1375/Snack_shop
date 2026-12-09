@@ -14,11 +14,11 @@ public class ThongBaoConfiguration : IEntityTypeConfiguration<ThongBao>
 
         builder.Property(x => x.MaThongBao)
             .HasColumnName("ma_thong_bao")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaNguoiDung)
             .HasColumnName("ma_nguoi_dung")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.TieuDe)
@@ -28,7 +28,7 @@ public class ThongBaoConfiguration : IEntityTypeConfiguration<ThongBao>
 
         builder.Property(x => x.NoiDung)
             .HasColumnName("noi_dung")
-            .HasColumnType("text");
+            .HasColumnType("nvarchar(max)");
 
         builder.Property(x => x.DaDoc)
             .HasColumnName("da_doc");

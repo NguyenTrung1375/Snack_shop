@@ -1,7 +1,7 @@
 using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.KhoHang;
 using SnackShop.Application.Interfaces;
@@ -90,7 +90,7 @@ public class KhoHangService : IKhoHangService
         {
             await _db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (ex.GetBaseException() is MySqlException { Number: 1451 })
+        catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: 547 })
         {
             throw new AppException("Không thể xóa nhà cung cấp đã có đơn nhập hàng.", StatusCodes.Status400BadRequest);
         }
@@ -197,9 +197,9 @@ public class KhoHangService : IKhoHangService
         {
             await _db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (ex.GetBaseException() is MySqlException { SqlState: "45000" } mysqlEx)
+        catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: >= 50000 } sqlEx)
         {
-            throw new AppException(mysqlEx.Message, StatusCodes.Status400BadRequest);
+            throw new AppException(sqlEx.Message, StatusCodes.Status400BadRequest);
         }
 
         return await GetDonNhapHangByIdAsync(donNhap.MaDonNhap, cancellationToken);

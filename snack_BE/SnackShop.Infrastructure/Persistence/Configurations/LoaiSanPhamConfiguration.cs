@@ -16,11 +16,11 @@ public class LoaiSanPhamConfiguration : IEntityTypeConfiguration<LoaiSanPham>
 
         builder.Property(x => x.MaLoaiSanPham)
             .HasColumnName("ma_loai_san_pham")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaLoaiCha)
             .HasColumnName("ma_loai_cha")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.TenLoaiSanPham)
             .HasColumnName("ten_loai_san_pham")

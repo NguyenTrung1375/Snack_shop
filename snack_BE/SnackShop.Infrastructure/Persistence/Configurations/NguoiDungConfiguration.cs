@@ -10,13 +10,13 @@ public class NguoiDungConfiguration : IEntityTypeConfiguration<NguoiDung>
 {
     public void Configure(EntityTypeBuilder<NguoiDung> builder)
     {
-        builder.ToTable("nguoi_dung");
+        builder.ToTable("nguoi_dung", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.MaNguoiDung);
 
         builder.Property(x => x.MaNguoiDung)
             .HasColumnName("ma_nguoi_dung")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.HoLot)
             .HasColumnName("ho_lot")

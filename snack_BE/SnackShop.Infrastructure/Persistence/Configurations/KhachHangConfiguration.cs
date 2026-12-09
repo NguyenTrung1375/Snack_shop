@@ -14,7 +14,7 @@ public class KhachHangConfiguration : IEntityTypeConfiguration<KhachHang>
 
         builder.Property(x => x.MaNguoiDung)
             .HasColumnName("ma_nguoi_dung")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.HasOne(x => x.NguoiDung)
             .WithOne(x => x.KhachHang)

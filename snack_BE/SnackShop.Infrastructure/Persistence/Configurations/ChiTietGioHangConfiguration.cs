@@ -14,16 +14,16 @@ public class ChiTietGioHangConfiguration : IEntityTypeConfiguration<ChiTietGioHa
 
         builder.Property(x => x.MaGioHang)
             .HasColumnName("ma_gio_hang")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaKhachHang)
             .HasColumnName("ma_khach_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.SoLuong)

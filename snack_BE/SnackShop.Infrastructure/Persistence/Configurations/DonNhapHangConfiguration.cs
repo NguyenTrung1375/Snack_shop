@@ -15,16 +15,16 @@ public class DonNhapHangConfiguration : IEntityTypeConfiguration<DonNhapHang>
 
         builder.Property(x => x.MaDonNhap)
             .HasColumnName("ma_don_nhap")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaNhaCungCap)
             .HasColumnName("ma_nha_cung_cap")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaNhanVien)
             .HasColumnName("ma_nhan_vien")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         // tong_tien is calculated by trigger trg_ctnh_ai/au/ad, ignore after save

@@ -17,11 +17,11 @@ public class SanPhamConfiguration : IEntityTypeConfiguration<SanPham>
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaLoaiSanPham)
             .HasColumnName("ma_loai_san_pham")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.TenSanPham)
@@ -31,7 +31,7 @@ public class SanPhamConfiguration : IEntityTypeConfiguration<SanPham>
 
         builder.Property(x => x.MoTa)
             .HasColumnName("mo_ta")
-            .HasColumnType("text");
+            .HasColumnType("nvarchar(max)");
 
         builder.Property(x => x.DonViTinh)
             .HasColumnName("don_vi_tinh")
@@ -50,7 +50,7 @@ public class SanPhamConfiguration : IEntityTypeConfiguration<SanPham>
 
         builder.Property(x => x.MaSanPhamCha)
             .HasColumnName("ma_san_pham_cha")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.KhoiLuong)
             .HasColumnName("khoi_luong")

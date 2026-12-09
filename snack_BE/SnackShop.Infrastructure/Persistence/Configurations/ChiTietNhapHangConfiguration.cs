@@ -9,17 +9,17 @@ public class ChiTietNhapHangConfiguration : IEntityTypeConfiguration<ChiTietNhap
 {
     public void Configure(EntityTypeBuilder<ChiTietNhapHang> builder)
     {
-        builder.ToTable("chi_tiet_nhap_hang");
+        builder.ToTable("chi_tiet_nhap_hang", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => new { x.MaDonNhap, x.MaSanPham });
 
         builder.Property(x => x.MaDonNhap)
             .HasColumnName("ma_don_nhap")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.SoLuong)
             .HasColumnName("so_luong");

@@ -100,13 +100,22 @@ public class SanPhamService : ISanPhamService
             query = query.Where(s => s.MaSanPhamCha == null);
         }
 
-        // 5. Sorting
+        // Aggregate sales once instead of scanning order lines for every product on the page.
+        var soldLines = _db.ChiTietDonHangs.Where(ct => ct.DonHang.TrangThaiDonHang != TrangThaiDonHang.DaHuy);
+        var sales = soldLines.Select(ct => new { Id = ct.MaSanPham, ct.SoLuong })
+            .Concat(soldLines.Where(ct => ct.SanPham.MaSanPhamCha.HasValue)
+                .Select(ct => new { Id = ct.SanPham.MaSanPhamCha!.Value, ct.SoLuong }))
+            .GroupBy(x => x.Id)
+            .Select(g => new { Id = g.Key, Quantity = g.Sum(x => x.SoLuong) });
+
         query = request.SapXep?.Trim().ToLowerInvariant() switch
         {
-            "ban_chay" or "best_selling" or "pho_bien" => query.OrderByDescending(s => 
-                _db.ChiTietDonHangs
-                    .Where(ct => (ct.MaSanPham == s.MaSanPham || ct.SanPham.MaSanPhamCha == s.MaSanPham) && ct.DonHang.TrangThaiDonHang != TrangThaiDonHang.DaHuy)
-                    .Sum(ct => (int?)ct.SoLuong) ?? 0),
+            "ban_chay" or "best_selling" or "pho_bien" =>
+                from product in query
+                join sold in sales on product.MaSanPham equals sold.Id into totals
+                from sold in totals.DefaultIfEmpty()
+                orderby ((int?)sold.Quantity ?? 0) descending, product.MaSanPham
+                select product,
             "gia_tang" or "price_asc" or "gia_asc" => query.OrderBy(s => s.GiaBan),
             "gia_giam" or "price_desc" or "gia_desc" => query.OrderByDescending(s => s.GiaBan),
             "ten_az" or "name_asc" => query.OrderBy(s => s.TenSanPham),
@@ -141,16 +150,7 @@ public class SanPhamService : ISanPhamService
                 MaSanPhamCha = s.MaSanPhamCha,
                 KhoiLuong = s.KhoiLuong,
                 HinhAnhDaiDien = s.HinhAnhDaiDien,
-                TrangThai = s.TrangThai.ToSnakeCase(),
-                DiemTrungBinh = _db.DanhGiaSanPhams
-                    .Where(d => d.MaSanPham == s.MaSanPham || d.SanPham.MaSanPhamCha == s.MaSanPham)
-                    .Select(d => (double?)d.SoSao)
-                    .Average() ?? 0,
-                SoDanhGia = _db.DanhGiaSanPhams
-                    .Count(d => d.MaSanPham == s.MaSanPham || d.SanPham.MaSanPhamCha == s.MaSanPham),
-                DaBan = _db.ChiTietDonHangs
-                    .Where(ct => (ct.MaSanPham == s.MaSanPham || ct.SanPham.MaSanPhamCha == s.MaSanPham) && ct.DonHang.TrangThaiDonHang != TrangThaiDonHang.DaHuy)
-                    .Sum(ct => (int?)ct.SoLuong) ?? 0
+                TrangThai = s.TrangThai.ToSnakeCase()
             })
             .ToListAsync(cancellationToken);
 
@@ -158,6 +158,16 @@ public class SanPhamService : ISanPhamService
         {
             var now = DateTime.UtcNow;
             var itemIds = items.Select(x => x.MaSanPham).ToList();
+            var pageSales = await sales.Where(s => itemIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.Quantity, cancellationToken);
+            var reviews = _db.DanhGiaSanPhams;
+            var pageRatings = await reviews.Select(r => new { Id = r.MaSanPham, r.SoSao })
+                .Concat(reviews.Where(r => r.SanPham.MaSanPhamCha.HasValue)
+                    .Select(r => new { Id = r.SanPham.MaSanPhamCha!.Value, r.SoSao }))
+                .Where(r => itemIds.Contains(r.Id))
+                .GroupBy(r => r.Id)
+                .Select(g => new { Id = g.Key, Count = g.Count(), Average = g.Average(r => (double)r.SoSao) })
+                .ToDictionaryAsync(r => r.Id, cancellationToken);
             var activePromos = await _db.KhuyenMaiTheoSanPhams
                 .AsNoTracking()
                 .Include(km => km.ChuongTrinhKhuyenMai)
@@ -184,7 +194,12 @@ public class SanPhamService : ISanPhamService
 
             foreach (var item in items)
             {
-                item.DiemTrungBinh = Math.Round(item.DiemTrungBinh, 1);
+                item.DaBan = pageSales.GetValueOrDefault(item.MaSanPham);
+                if (pageRatings.TryGetValue(item.MaSanPham, out var rating))
+                {
+                    item.SoDanhGia = rating.Count;
+                    item.DiemTrungBinh = Math.Round(rating.Average, 1);
+                }
                 item.LaBanChay = top3Set.Contains(item.MaSanPham);
 
                 var directPromos = activePromos.Where(km => km.MaSanPham == item.MaSanPham);

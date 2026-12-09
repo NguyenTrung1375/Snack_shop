@@ -14,11 +14,11 @@ public class HinhAnhSanPhamConfiguration : IEntityTypeConfiguration<HinhAnhSanPh
 
         builder.Property(x => x.MaHinhAnh)
             .HasColumnName("ma_hinh_anh")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.DuongDanAnh)

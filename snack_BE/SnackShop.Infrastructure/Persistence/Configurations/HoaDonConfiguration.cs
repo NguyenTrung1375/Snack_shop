@@ -9,17 +9,17 @@ public class HoaDonConfiguration : IEntityTypeConfiguration<HoaDon>
 {
     public void Configure(EntityTypeBuilder<HoaDon> builder)
     {
-        builder.ToTable("hoa_don");
+        builder.ToTable("hoa_don", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.MaHoaDon);
 
         builder.Property(x => x.MaHoaDon)
             .HasColumnName("ma_hoa_don")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaDonHang)
             .HasColumnName("ma_don_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.HasIndex(x => x.MaDonHang)
@@ -28,7 +28,7 @@ public class HoaDonConfiguration : IEntityTypeConfiguration<HoaDon>
 
         builder.Property(x => x.MaNhanVien)
             .HasColumnName("ma_nhan_vien")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.SoHoaDon)
             .HasColumnName("so_hoa_don")

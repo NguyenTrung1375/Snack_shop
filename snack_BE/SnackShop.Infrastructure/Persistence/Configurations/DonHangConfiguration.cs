@@ -11,13 +11,13 @@ public class DonHangConfiguration : IEntityTypeConfiguration<DonHang>
 {
     public void Configure(EntityTypeBuilder<DonHang> builder)
     {
-        builder.ToTable("don_hang");
+        builder.ToTable("don_hang", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.MaDonHang);
 
         builder.Property(x => x.MaDonHang)
             .HasColumnName("ma_don_hang")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaCode)
             .HasColumnName("ma_code")
@@ -30,12 +30,12 @@ public class DonHangConfiguration : IEntityTypeConfiguration<DonHang>
 
         builder.Property(x => x.MaKhachHang)
             .HasColumnName("ma_khach_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaCtkm)
             .HasColumnName("ma_ctkm")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.TenNguoiNhan)
             .HasColumnName("ten_nguoi_nhan")

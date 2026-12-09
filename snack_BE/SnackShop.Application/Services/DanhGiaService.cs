@@ -1,7 +1,7 @@
 using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 using SnackShop.Application.Common;
 using SnackShop.Application.DTOs.DanhGia;
 using SnackShop.Application.DTOs.SanPham;
@@ -105,9 +105,9 @@ public class DanhGiaService : IDanhGiaService
         {
             await _db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (ex.GetBaseException() is MySqlException { SqlState: "45000" } mysqlEx)
+        catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: >= 50000 } sqlEx)
         {
-            throw new AppException(mysqlEx.Message, StatusCodes.Status400BadRequest);
+            throw new AppException(sqlEx.Message, StatusCodes.Status400BadRequest);
         }
 
         var saved = await _db.DanhGiaSanPhams

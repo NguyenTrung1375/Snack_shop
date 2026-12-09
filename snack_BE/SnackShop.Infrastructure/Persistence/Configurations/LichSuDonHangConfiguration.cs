@@ -16,16 +16,16 @@ public class LichSuDonHangConfiguration : IEntityTypeConfiguration<LichSuDonHang
 
         builder.Property(x => x.MaLichSu)
             .HasColumnName("ma_lich_su")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaDonHang)
             .HasColumnName("ma_don_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.NguoiThucHien)
             .HasColumnName("nguoi_thuc_hien")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.TrangThai)
             .HasColumnName("trang_thai")

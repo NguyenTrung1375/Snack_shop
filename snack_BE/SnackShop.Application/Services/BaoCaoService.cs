@@ -89,8 +89,8 @@ public class BaoCaoService : IBaoCaoService
 
         string sql = @"
             SELECT 
-                DATE_FORMAT(ngay_tao, '%Y-%m') AS thang,
-                COUNT(0) AS so_don,
+                CONVERT(char(7), ngay_tao, 126) AS thang,
+                COUNT_BIG(0) AS so_don,
                 COALESCE(SUM(tong_tien_thanh_toan), 0) AS doanh_thu
             FROM don_hang
             WHERE trang_thai_don_hang = 'da_giao' ";
@@ -101,7 +101,7 @@ public class BaoCaoService : IBaoCaoService
             AddParameter(cmd, "@nam", nam.Value);
         }
 
-        sql += " GROUP BY DATE_FORMAT(ngay_tao, '%Y-%m') ORDER BY thang ASC;";
+        sql += " GROUP BY CONVERT(char(7), ngay_tao, 126) ORDER BY thang ASC;";
         cmd.CommandText = sql;
 
         var items = new List<DoanhThuTheoThangDto>();
@@ -164,25 +164,25 @@ public class BaoCaoService : IBaoCaoService
                     (r, idx) => r.GetString(idx),
                     @"
                         SELECT 
-                            DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
+                            CONVERT(char(10), DATEADD(hour, 7, ngay_xuat_hoa_don), 126) AS ngay,
                             COALESCE(SUM(tong_tien), 0) AS thu
                         FROM hoa_don
                         WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
-                        GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d');",
+                        GROUP BY CONVERT(char(10), DATEADD(hour, 7, ngay_xuat_hoa_don), 126);",
                     @"
                         SELECT 
-                            DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m-%d') AS ngay,
+                            CONVERT(char(10), COALESCE(ngay_nhap_kho, ngay_tao), 126) AS ngay,
                             COALESCE(SUM(tong_tien), 0) AS chi
                         FROM don_nhap_hang
                         WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @startLocal AND COALESCE(ngay_nhap_kho, ngay_tao) < @endLocal
-                        GROUP BY DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m-%d');",
+                        GROUP BY CONVERT(char(10), COALESCE(ngay_nhap_kho, ngay_tao), 126);",
                     @"
                         SELECT 
-                            DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
-                            COUNT(0) AS so_don
+                            CONVERT(char(10), DATEADD(hour, 7, ngay_tao), 126) AS ngay,
+                            COUNT_BIG(0) AS so_don
                         FROM don_hang
                         WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao < @end
-                        GROUP BY DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m-%d');",
+                        GROUP BY CONVERT(char(10), DATEADD(hour, 7, ngay_tao), 126);",
                     cmd =>
                     {
                         AddParameter(cmd, "@start", start);
@@ -218,25 +218,25 @@ public class BaoCaoService : IBaoCaoService
                 (r, idx) => r.GetString(idx),
                 @"
                     SELECT 
-                        DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m') AS thang_nam,
+                        CONVERT(char(7), DATEADD(hour, 7, ngay_xuat_hoa_don), 126) AS thang_nam,
                         COALESCE(SUM(tong_tien), 0) AS thu
                     FROM hoa_don
                     WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
-                    GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m');",
+                    GROUP BY CONVERT(char(7), DATEADD(hour, 7, ngay_xuat_hoa_don), 126);",
                 @"
                     SELECT 
-                        DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m') AS thang_nam,
+                        CONVERT(char(7), COALESCE(ngay_nhap_kho, ngay_tao), 126) AS thang_nam,
                         COALESCE(SUM(tong_tien), 0) AS chi
                     FROM don_nhap_hang
                     WHERE COALESCE(ngay_nhap_kho, ngay_tao) >= @startLocal AND COALESCE(ngay_nhap_kho, ngay_tao) < @endLocal
-                    GROUP BY DATE_FORMAT(COALESCE(ngay_nhap_kho, ngay_tao), '%Y-%m');",
+                    GROUP BY CONVERT(char(7), COALESCE(ngay_nhap_kho, ngay_tao), 126);",
                 @"
                     SELECT 
-                        DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m') AS thang_nam,
-                        COUNT(0) AS so_don
+                        CONVERT(char(7), DATEADD(hour, 7, ngay_tao), 126) AS thang_nam,
+                        COUNT_BIG(0) AS so_don
                     FROM don_hang
                     WHERE trang_thai_don_hang = 'da_giao' AND ngay_tao >= @start AND ngay_tao < @end
-                    GROUP BY DATE_FORMAT(DATE_ADD(ngay_tao, INTERVAL 7 HOUR), '%Y-%m');",
+                    GROUP BY CONVERT(char(7), DATEADD(hour, 7, ngay_tao), 126);",
                 cmd =>
                 {
                     AddParameter(cmd, "@start", start);
@@ -268,11 +268,11 @@ public class BaoCaoService : IBaoCaoService
             (r, idx) => r.GetInt32(idx),
             @"
                 SELECT 
-                    MONTH(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    MONTH(DATEADD(hour, 7, ngay_xuat_hoa_don)) AS thang,
                     COALESCE(SUM(tong_tien), 0) AS thu
                 FROM hoa_don
-                WHERE YEAR(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam
-                GROUP BY MONTH(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
+                WHERE YEAR(DATEADD(hour, 7, ngay_xuat_hoa_don)) = @nam
+                GROUP BY MONTH(DATEADD(hour, 7, ngay_xuat_hoa_don));",
             @"
                 SELECT 
                     MONTH(COALESCE(ngay_nhap_kho, ngay_tao)) AS thang,
@@ -282,11 +282,11 @@ public class BaoCaoService : IBaoCaoService
                 GROUP BY MONTH(COALESCE(ngay_nhap_kho, ngay_tao));",
             @"
                 SELECT 
-                    MONTH(DATE_ADD(ngay_tao, INTERVAL 7 HOUR)) AS thang,
-                    COUNT(0) AS so_don
+                    MONTH(DATEADD(hour, 7, ngay_tao)) AS thang,
+                    COUNT_BIG(0) AS so_don
                 FROM don_hang
-                WHERE trang_thai_don_hang = 'da_giao' AND YEAR(DATE_ADD(ngay_tao, INTERVAL 7 HOUR)) = @nam
-                GROUP BY MONTH(DATE_ADD(ngay_tao, INTERVAL 7 HOUR));",
+                WHERE trang_thai_don_hang = 'da_giao' AND YEAR(DATEADD(hour, 7, ngay_tao)) = @nam
+                GROUP BY MONTH(DATEADD(hour, 7, ngay_tao));",
             cmd => AddParameter(cmd, "@nam", targetYear),
             cancellationToken);
 
@@ -398,7 +398,7 @@ public class BaoCaoService : IBaoCaoService
         // SQL đếm tổng số sản phẩm đã phát sinh doanh số
         using var countCmd = conn.CreateCommand();
         countCmd.CommandText = $@"
-            SELECT COUNT(DISTINCT ct.ma_san_pham) 
+            SELECT COUNT_BIG(DISTINCT ct.ma_san_pham)
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang dh ON dh.ma_don_hang = ct.ma_don_hang
             {whereClause};";
@@ -415,7 +415,7 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 sp.ma_san_pham,
                 sp.ten_san_pham,
-                CAST(COALESCE(SUM(ct.so_luong), 0) AS SIGNED) AS tong_so_luong_ban,
+                CAST(COALESCE(SUM(ct.so_luong), 0) AS bigint) AS tong_so_luong_ban,
                 COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS tong_doanh_thu
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang dh ON dh.ma_don_hang = ct.ma_don_hang
@@ -423,7 +423,7 @@ public class BaoCaoService : IBaoCaoService
             {whereClause}
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
             ORDER BY tong_so_luong_ban DESC, sp.ma_san_pham
-            LIMIT @size OFFSET @offset;";
+            OFFSET @offset ROWS FETCH NEXT @size ROWS ONLY;";
 
         if (tuNgay.HasValue) AddParameter(cmd, "@start", ToUtcStartOfDay(tuNgay.Value));
         if (denNgay.HasValue) AddParameter(cmd, "@end", ToUtcExclusiveEndOfDay(denNgay.Value));
@@ -458,9 +458,9 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 d.ma_khach_hang,
                 COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot,''), ' ', COALESCE(u.ten,''))), ''), 
-                         MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_khach_hang,
+                         MAX(d.ten_nguoi_nhan), N'Khách hàng') AS ten_khach_hang,
                 COALESCE(u.so_dien_thoai, MAX(d.sdt_nguoi_nhan)) AS so_dien_thoai,
-                COUNT(DISTINCT h.ma_hoa_don) AS so_hoa_don,
+                COUNT_BIG(DISTINCT h.ma_hoa_don) AS so_hoa_don,
                 COALESCE(SUM(h.tong_tien), 0) AS tong_chi_tieu
             FROM hoa_don h
             INNER JOIN don_hang d ON h.ma_don_hang = d.ma_don_hang
@@ -486,7 +486,7 @@ public class BaoCaoService : IBaoCaoService
 
         if (top > 0)
         {
-            sql += " LIMIT @limit";
+            sql += " OFFSET 0 ROWS FETCH NEXT @limit ROWS ONLY";
             AddParameter(cmd, "@limit", top);
         }
 
@@ -528,12 +528,12 @@ public class BaoCaoService : IBaoCaoService
         using var cmdDaily = conn.CreateCommand();
         cmdDaily.CommandText = @"
             SELECT 
-                DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d') AS ngay,
-                COUNT(0) AS so_hoa_don,
+                CONVERT(char(10), DATEADD(hour, 7, ngay_xuat_hoa_don), 126) AS ngay,
+                COUNT_BIG(0) AS so_hoa_don,
                 COALESCE(SUM(tong_tien), 0) AS doanh_thu
             FROM hoa_don
             WHERE ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end
-            GROUP BY DATE_FORMAT(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR), '%Y-%m-%d')
+            GROUP BY CONVERT(char(10), DATEADD(hour, 7, ngay_xuat_hoa_don), 126)
             ORDER BY ngay ASC;";
         AddParameter(cmdDaily, "@start", start);
         AddParameter(cmdDaily, "@end", endExclusive);
@@ -559,8 +559,8 @@ public class BaoCaoService : IBaoCaoService
                 h.ma_hoa_don,
                 h.so_hoa_don,
                 COALESCE(d.ma_code, 'N/A') AS ma_code_don_hang,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_kh.ho_lot, ''), ' ', COALESCE(u_kh.ten, ''))), ''), d.ten_nguoi_nhan, 'Khách hàng') AS ten_khach_hang,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_nv.ho_lot, ''), ' ', COALESCE(u_nv.ten, ''))), ''), 'Chưa ghi nhận nhân viên') AS ten_nhan_vien,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_kh.ho_lot, ''), ' ', COALESCE(u_kh.ten, ''))), ''), d.ten_nguoi_nhan, N'Khách hàng') AS ten_khach_hang,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u_nv.ho_lot, ''), ' ', COALESCE(u_nv.ten, ''))), ''), N'Chưa ghi nhận nhân viên') AS ten_nhan_vien,
                 h.tong_tien,
                 h.ngay_xuat_hoa_don
             FROM hoa_don h
@@ -619,14 +619,14 @@ public class BaoCaoService : IBaoCaoService
         using var cmdThu = conn.CreateCommand();
         var thuFilter = hasRange
             ? "ngay_xuat_hoa_don >= @start AND ngay_xuat_hoa_don < @end"
-            : "YEAR(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam";
+            : "YEAR(DATEADD(hour, 7, ngay_xuat_hoa_don)) = @nam";
         cmdThu.CommandText = $@"
             SELECT 
-                QUARTER(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS quy,
+                DATEPART(quarter, DATEADD(hour, 7, ngay_xuat_hoa_don)) AS quy,
                 COALESCE(SUM(tong_tien), 0) AS tong_thu
             FROM hoa_don
             WHERE {thuFilter}
-            GROUP BY QUARTER(DATE_ADD(ngay_xuat_hoa_don, INTERVAL 7 HOUR));";
+            GROUP BY DATEPART(quarter, DATEADD(hour, 7, ngay_xuat_hoa_don));";
         AddPeriodParameters(cmdThu, nam, tuNgay, denNgay);
 
         var (thuQ1, thuQ2, thuQ3, thuQ4) = await ReadQuarterTotalsAsync(cmdThu, "tong_thu", cancellationToken);
@@ -639,11 +639,11 @@ public class BaoCaoService : IBaoCaoService
             : "YEAR(COALESCE(ngay_nhap_kho, ngay_tao)) = @nam";
         cmdChi.CommandText = $@"
             SELECT 
-                QUARTER(COALESCE(ngay_nhap_kho, ngay_tao)) AS quy,
+                DATEPART(quarter, COALESCE(ngay_nhap_kho, ngay_tao)) AS quy,
                 COALESCE(SUM(tong_tien), 0) AS tong_chi
             FROM don_nhap_hang
             WHERE {chiFilter}
-            GROUP BY QUARTER(COALESCE(ngay_nhap_kho, ngay_tao));";
+            GROUP BY DATEPART(quarter, COALESCE(ngay_nhap_kho, ngay_tao));";
         AddPeriodParameters(cmdChi, nam, tuNgay, denNgay);
 
         var (chiQ1, chiQ2, chiQ3, chiQ4) = await ReadQuarterTotalsAsync(cmdChi, "tong_chi", cancellationToken);
@@ -755,18 +755,18 @@ public class BaoCaoService : IBaoCaoService
         }
         else
         {
-            joinCondition = "YEAR(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam";
+            joinCondition = "YEAR(DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = @nam";
         }
         AddPeriodParameters(cmd, nam, tuNgay, denNgay);
 
         cmd.CommandText = $@"
             SELECT 
                 nv.ma_nguoi_dung AS ma_nhan_vien,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Nhân viên') AS ten_nhan_vien,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 1 THEN h.tong_tien ELSE 0 END), 0) AS q1,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 2 THEN h.tong_tien ELSE 0 END), 0) AS q2,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 3 THEN h.tong_tien ELSE 0 END), 0) AS q3,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 4 THEN h.tong_tien ELSE 0 END), 0) AS q4,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), N'Nhân viên') AS ten_nhan_vien,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 1 THEN h.tong_tien ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 2 THEN h.tong_tien ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 3 THEN h.tong_tien ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 4 THEN h.tong_tien ELSE 0 END), 0) AS q4,
                 COALESCE(SUM(h.tong_tien), 0) AS tong_cong
             FROM nhan_vien nv
             INNER JOIN nguoi_dung u ON nv.ma_nguoi_dung = u.ma_nguoi_dung
@@ -780,7 +780,7 @@ public class BaoCaoService : IBaoCaoService
         {
             rows.Add(new NhanVienQuyRowDto
             {
-                MaNhanVien = reader.GetGuid(reader.GetOrdinal("ma_nhan_vien")),
+                MaNhanVien = Guid.Parse(reader.GetString(reader.GetOrdinal("ma_nhan_vien"))),
                 TenNhanVien = reader.GetString(reader.GetOrdinal("ten_nhan_vien")),
                 MaDinhDanh = $"NV{rows.Count + 1:D2}",
                 Q1 = reader.GetDecimal(reader.GetOrdinal("q1")),
@@ -821,7 +821,7 @@ public class BaoCaoService : IBaoCaoService
         const string sql = @"
             SELECT 
                 d.ma_khach_hang,
-                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_khach_hang,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), N'Khách hàng') AS ten_khach_hang,
                 YEAR(h.ngay_xuat_hoa_don) AS nam,
                 COALESCE(SUM(h.tong_tien), 0) AS doanh_thu
             FROM hoa_don h
@@ -930,17 +930,17 @@ public class BaoCaoService : IBaoCaoService
             SELECT 
                 sp.ma_san_pham,
                 sp.ten_san_pham,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 1 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q1,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 2 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q2,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 3 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q3,
-                COALESCE(SUM(CASE WHEN QUARTER(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = 4 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q4,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 1 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q1,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 2 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q2,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 3 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q3,
+                COALESCE(SUM(CASE WHEN DATEPART(quarter, DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = 4 THEN ct.so_luong * ct.don_gia ELSE 0 END), 0) AS q4,
                 COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS tong_cong
             FROM chi_tiet_don_hang ct
             INNER JOIN don_hang d ON ct.ma_don_hang = d.ma_don_hang
             INNER JOIN hoa_don h ON d.ma_don_hang = h.ma_don_hang
             INNER JOIN san_pham sp ON ct.ma_san_pham = sp.ma_san_pham
             WHERE d.trang_thai_don_hang = 'da_giao'
-              AND YEAR(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) = @nam
+              AND YEAR(DATEADD(hour, 7, h.ngay_xuat_hoa_don)) = @nam
             GROUP BY sp.ma_san_pham, sp.ten_san_pham
             ORDER BY tong_cong DESC, sp.ma_san_pham;";
 
@@ -952,7 +952,7 @@ public class BaoCaoService : IBaoCaoService
         {
             rows.Add(new SanPhamQuyRowDto
             {
-                MaSanPham = reader.GetGuid(reader.GetOrdinal("ma_san_pham")),
+                MaSanPham = Guid.Parse(reader.GetString(reader.GetOrdinal("ma_san_pham"))),
                 TenSanPham = reader.GetString(reader.GetOrdinal("ten_san_pham")),
                 Q1 = reader.GetDecimal(reader.GetOrdinal("q1")),
                 Q2 = reader.GetDecimal(reader.GetOrdinal("q2")),
@@ -1082,16 +1082,16 @@ public class BaoCaoService : IBaoCaoService
                 SELECT
                     COALESCE(CAST(h.ma_nhan_vien AS CHAR(36)), 'chua_ghi_nhan') AS ma_doi_tuong,
                     CASE
-                        WHEN h.ma_nhan_vien IS NULL THEN 'Chưa ghi nhận nhân viên'
-                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Chưa ghi nhận nhân viên')
+                        WHEN h.ma_nhan_vien IS NULL THEN N'Chưa ghi nhận nhân viên'
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), N'Chưa ghi nhận nhân viên')
                     END AS ten_doi_tuong,
                     MAX(u.email) AS thong_tin_phu,
-                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don)) AS thang,
                     COALESCE(SUM(h.tong_tien), 0) AS gia_tri,
-                    COUNT(*) AS so_hoa_don,
-                    COALESCE(SUM((SELECT SUM(ct.so_luong) FROM chi_tiet_don_hang ct
-                                  WHERE ct.ma_don_hang = h.ma_don_hang)), 0) AS so_luong
+                    COUNT_BIG(*) AS so_hoa_don,
+                    COALESCE(SUM(lines.so_luong), 0) AS so_luong
                 FROM hoa_don h
+                OUTER APPLY (SELECT SUM(ct.so_luong) AS so_luong FROM chi_tiet_don_hang ct WHERE ct.ma_don_hang = h.ma_don_hang) lines
                 LEFT JOIN nhan_vien nv ON h.ma_nhan_vien = nv.ma_nguoi_dung
                 LEFT JOIN nguoi_dung u ON nv.ma_nguoi_dung = u.ma_nguoi_dung
                 WHERE h.ngay_xuat_hoa_don >= @startUtc
@@ -1099,21 +1099,21 @@ public class BaoCaoService : IBaoCaoService
                 GROUP BY
                     COALESCE(CAST(h.ma_nhan_vien AS CHAR(36)), 'chua_ghi_nhan'),
                     CASE
-                        WHEN h.ma_nhan_vien IS NULL THEN 'Chưa ghi nhận nhân viên'
-                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), 'Chưa ghi nhận nhân viên')
+                        WHEN h.ma_nhan_vien IS NULL THEN N'Chưa ghi nhận nhân viên'
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), N'Chưa ghi nhận nhân viên')
                     END,
-                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
+                    MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don));",
             "khach_hang" => @"
                 SELECT
                     CAST(d.ma_khach_hang AS CHAR(36)) AS ma_doi_tuong,
-                    COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), 'Khách hàng') AS ten_doi_tuong,
+                    COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.ho_lot, ''), ' ', COALESCE(u.ten, ''))), ''), MAX(d.ten_nguoi_nhan), N'Khách hàng') AS ten_doi_tuong,
                     COALESCE(u.so_dien_thoai, MAX(d.sdt_nguoi_nhan)) AS thong_tin_phu,
-                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don)) AS thang,
                     COALESCE(SUM(h.tong_tien), 0) AS gia_tri,
-                    COUNT(*) AS so_hoa_don,
-                    COALESCE(SUM((SELECT SUM(ct.so_luong) FROM chi_tiet_don_hang ct
-                                  WHERE ct.ma_don_hang = h.ma_don_hang)), 0) AS so_luong
+                    COUNT_BIG(*) AS so_hoa_don,
+                    COALESCE(SUM(lines.so_luong), 0) AS so_luong
                 FROM hoa_don h
+                OUTER APPLY (SELECT SUM(ct.so_luong) AS so_luong FROM chi_tiet_don_hang ct WHERE ct.ma_don_hang = h.ma_don_hang) lines
                 INNER JOIN don_hang d ON h.ma_don_hang = d.ma_don_hang
                 LEFT JOIN khach_hang k ON d.ma_khach_hang = k.ma_nguoi_dung
                 LEFT JOIN nguoi_dung u ON k.ma_nguoi_dung = u.ma_nguoi_dung
@@ -1124,13 +1124,13 @@ public class BaoCaoService : IBaoCaoService
                     u.ho_lot,
                     u.ten,
                     u.so_dien_thoai,
-                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));",
+                    MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don));",
             _ => @"
                 SELECT
                     CAST(sp.ma_san_pham AS CHAR(36)) AS ma_doi_tuong,
                     sp.ten_san_pham AS ten_doi_tuong,
                     sp.don_vi_tinh AS thong_tin_phu,
-                    MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR)) AS thang,
+                    MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don)) AS thang,
                     COALESCE(SUM(ct.so_luong * ct.don_gia), 0) AS gia_tri,
                     NULL AS so_hoa_don,
                     SUM(ct.so_luong) AS so_luong
@@ -1141,7 +1141,7 @@ public class BaoCaoService : IBaoCaoService
                 WHERE d.trang_thai_don_hang = 'da_giao'
                   AND h.ngay_xuat_hoa_don >= @startUtc
                   AND h.ngay_xuat_hoa_don < @endUtc
-                GROUP BY sp.ma_san_pham, sp.ten_san_pham, sp.don_vi_tinh, MONTH(DATE_ADD(h.ngay_xuat_hoa_don, INTERVAL 7 HOUR));"
+                GROUP BY sp.ma_san_pham, sp.ten_san_pham, sp.don_vi_tinh, MONTH(DATEADD(hour, 7, h.ngay_xuat_hoa_don));"
         };
 
         AddParameter(cmd, "@startUtc", startUtc);

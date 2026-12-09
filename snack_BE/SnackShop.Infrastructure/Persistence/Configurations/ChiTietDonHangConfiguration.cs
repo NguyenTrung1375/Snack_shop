@@ -9,22 +9,22 @@ public class ChiTietDonHangConfiguration : IEntityTypeConfiguration<ChiTietDonHa
 {
     public void Configure(EntityTypeBuilder<ChiTietDonHang> builder)
     {
-        builder.ToTable("chi_tiet_don_hang");
+        builder.ToTable("chi_tiet_don_hang", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.MaChiTietDonHang);
 
         builder.Property(x => x.MaChiTietDonHang)
             .HasColumnName("ma_chi_tiet_don_hang")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaDonHang)
             .HasColumnName("ma_don_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.SoLuong)

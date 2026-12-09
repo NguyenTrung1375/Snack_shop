@@ -8,27 +8,27 @@ public class DanhGiaSanPhamConfiguration : IEntityTypeConfiguration<DanhGiaSanPh
 {
     public void Configure(EntityTypeBuilder<DanhGiaSanPham> builder)
     {
-        builder.ToTable("danh_gia_san_pham");
+        builder.ToTable("danh_gia_san_pham", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.MaDanhGia);
 
         builder.Property(x => x.MaDanhGia)
             .HasColumnName("ma_danh_gia")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.MaSanPham)
             .HasColumnName("ma_san_pham")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaKhachHang)
             .HasColumnName("ma_khach_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.Property(x => x.MaChiTietDonHang)
             .HasColumnName("ma_chi_tiet_don_hang")
-            .HasColumnType("varchar(36)")
+            .HasColumnType("nvarchar(36)")
             .IsRequired();
 
         builder.HasIndex(x => x.MaChiTietDonHang)
@@ -37,12 +37,12 @@ public class DanhGiaSanPhamConfiguration : IEntityTypeConfiguration<DanhGiaSanPh
 
         builder.Property(x => x.SoSao)
             .HasColumnName("so_sao")
-            .HasColumnType("tinyint")
+            .HasConversion<byte>().HasColumnType("tinyint")
             .IsRequired();
 
         builder.Property(x => x.BinhLuan)
             .HasColumnName("binh_luan")
-            .HasColumnType("text");
+            .HasColumnType("nvarchar(max)");
 
         builder.Property(x => x.NgayTao)
             .HasColumnName("ngay_tao")

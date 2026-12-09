@@ -3,18 +3,16 @@ using SnackShop.Application.Interfaces;
 using SnackShop.Domain.Entities;
 using SnackShop.Domain.Enums;
 using SnackShop.Infrastructure.Persistence.Converters;
-using SnackShop.Infrastructure.Persistence.Interceptors;
 
 namespace SnackShop.Infrastructure.Persistence;
 
 public class AppDbContext : DbContext, IAppDbContext
 {
-    private readonly NguoiThucHienInterceptor? _interceptor;
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
-    public AppDbContext(DbContextOptions<AppDbContext> options, NguoiThucHienInterceptor? interceptor = null)
-        : base(options)
+    protected override void ConfigureConventions(ModelConfigurationBuilder conventions)
     {
-        _interceptor = interceptor;
+        conventions.Properties<Guid>().HaveConversion<string>().HaveMaxLength(36);
     }
 
     // 20 Table Entities
@@ -46,15 +44,6 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<DonHangTongHopView> DonHangTongHopViews => Set<DonHangTongHopView>();
     public DbSet<SanPhamSapHetHangView> SanPhamSapHetHangViews => Set<SanPhamSapHetHangView>();
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        base.OnConfiguring(optionsBuilder);
-        if (_interceptor != null)
-        {
-            optionsBuilder.AddInterceptors(_interceptor);
-        }
-    }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -67,9 +56,9 @@ public class AppDbContext : DbContext, IAppDbContext
         {
             b.HasNoKey();
             b.ToView("v_san_pham_ban_chay");
-            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("varchar(36)");
+            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("nvarchar(36)");
             b.Property(x => x.TenSanPham).HasColumnName("ten_san_pham");
-            b.Property(x => x.TongSoLuongBan).HasColumnName("tong_so_luong_ban");
+            b.Property(x => x.TongSoLuongBan).HasConversion<int>().HasColumnName("tong_so_luong_ban");
             b.Property(x => x.TongDoanhThu).HasColumnName("tong_doanh_thu").HasPrecision(15, 2);
         });
 
@@ -78,7 +67,7 @@ public class AppDbContext : DbContext, IAppDbContext
             b.HasNoKey();
             b.ToView("v_doanh_thu_theo_thang");
             b.Property(x => x.Thang).HasColumnName("thang");
-            b.Property(x => x.SoDon).HasColumnName("so_don");
+            b.Property(x => x.SoDon).HasConversion<int>().HasColumnName("so_don");
             b.Property(x => x.DoanhThu).HasColumnName("doanh_thu").HasPrecision(15, 2);
         });
 
@@ -86,7 +75,7 @@ public class AppDbContext : DbContext, IAppDbContext
         {
             b.HasNoKey();
             b.ToView("v_san_pham_hien_thi");
-            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("varchar(36)");
+            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("nvarchar(36)");
             b.Property(x => x.TenSanPham).HasColumnName("ten_san_pham");
             b.Property(x => x.TenLoaiSanPham).HasColumnName("ten_loai_san_pham");
             b.Property(x => x.DonViTinh).HasColumnName("don_vi_tinh");
@@ -96,14 +85,14 @@ public class AppDbContext : DbContext, IAppDbContext
                 .HasColumnName("trang_thai")
                 .HasConversion(new SnakeCaseEnumConverter<TrangThaiSanPham>());
             b.Property(x => x.DiemTrungBinh).HasColumnName("diem_trung_binh").HasPrecision(3, 1);
-            b.Property(x => x.SoDanhGia).HasColumnName("so_danh_gia");
+            b.Property(x => x.SoDanhGia).HasConversion<int>().HasColumnName("so_danh_gia");
         });
 
         modelBuilder.Entity<DonHangTongHopView>(b =>
         {
             b.HasNoKey();
             b.ToView("v_don_hang_tong_hop");
-            b.Property(x => x.MaDonHang).HasColumnName("ma_don_hang").HasColumnType("varchar(36)");
+            b.Property(x => x.MaDonHang).HasColumnName("ma_don_hang").HasColumnType("nvarchar(36)");
             b.Property(x => x.MaCode).HasColumnName("ma_code");
             b.Property(x => x.TenKhachHang).HasColumnName("ten_khach_hang");
             b.Property(x => x.TenNguoiNhan).HasColumnName("ten_nguoi_nhan");
@@ -127,7 +116,7 @@ public class AppDbContext : DbContext, IAppDbContext
         {
             b.HasNoKey();
             b.ToView("v_san_pham_sap_het_hang");
-            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("varchar(36)");
+            b.Property(x => x.MaSanPham).HasColumnName("ma_san_pham").HasColumnType("nvarchar(36)");
             b.Property(x => x.TenSanPham).HasColumnName("ten_san_pham");
             b.Property(x => x.DonViTinh).HasColumnName("don_vi_tinh");
             b.Property(x => x.SoLuongTon).HasColumnName("so_luong_ton");

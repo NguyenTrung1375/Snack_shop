@@ -14,7 +14,7 @@ public class NhaCungCapConfiguration : IEntityTypeConfiguration<NhaCungCap>
 
         builder.Property(x => x.MaNhaCungCap)
             .HasColumnName("ma_nha_cung_cap")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.TenNhaCungCap)
             .HasColumnName("ten_nha_cung_cap")

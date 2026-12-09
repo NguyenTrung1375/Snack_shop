@@ -104,7 +104,7 @@ public class DonHangService : IDonHangService
         try
         {
             // Thiết lập biến phiên cho trigger ghi lịch sử đơn hàng
-            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {khachHangId.ToString()};", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_set_session_context @key=N'nguoi_thuc_hien', @value={khachHangId.ToString()};", cancellationToken);
 
             var donHang = new DonHang
             {
@@ -252,7 +252,7 @@ public class DonHangService : IDonHangService
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {currentUserId.ToString()};", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_set_session_context @key=N'nguoi_thuc_hien', @value={currentUserId.ToString()};", cancellationToken);
             donHang.TrangThaiDonHang = newStatus;
 
             if (newStatus == TrangThaiDonHang.DaGiao)
@@ -327,7 +327,7 @@ public class DonHangService : IDonHangService
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await _db.Database.ExecuteSqlInterpolatedAsync($"SET @nguoi_thuc_hien = {currentUserId.ToString()};", cancellationToken);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_set_session_context @key=N'nguoi_thuc_hien', @value={currentUserId.ToString()};", cancellationToken);
             donHang.TrangThaiDonHang = TrangThaiDonHang.DaHuy;
 
             if (donHang.TrangThaiThanhToan == TrangThaiThanhToan.DaThanhToan)
@@ -1006,10 +1006,10 @@ public class DonHangService : IDonHangService
         var prefix = $"{type}{DateTime.UtcNow:yyyyMMdd}";
         // The calling transaction holds this counter row until the order or invoice commits.
         await _db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO bo_dem_ma (tien_to, so_cuoi) VALUES ({prefix}, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE so_cuoi = LAST_INSERT_ID(so_cuoi + 1)",
+            $"UPDATE dbo.bo_dem_ma WITH (UPDLOCK, HOLDLOCK) SET so_cuoi = so_cuoi + 1 WHERE tien_to = {prefix}; IF @@ROWCOUNT = 0 INSERT INTO dbo.bo_dem_ma (tien_to, so_cuoi) VALUES ({prefix}, 1);",
             cancellationToken);
         var sequence = await _db.Database
-            .SqlQueryRaw<long>("SELECT CAST(LAST_INSERT_ID() AS SIGNED) AS Value")
+            .SqlQuery<long>($"SELECT so_cuoi AS [Value] FROM dbo.bo_dem_ma WHERE tien_to = {prefix}")
             .SingleAsync(cancellationToken);
         return $"{prefix}{sequence:D3}";
     }

@@ -17,7 +17,7 @@ public class KhuyenMaiTheoVoucherConfiguration : IEntityTypeConfiguration<Khuyen
 
         builder.Property(x => x.MaCtkm)
             .HasColumnName("ma_ctkm")
-            .HasColumnType("varchar(36)");
+            .HasColumnType("nvarchar(36)");
 
         builder.Property(x => x.TenKm)
             .HasColumnName("ten_km")
