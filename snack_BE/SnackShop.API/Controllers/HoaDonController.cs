@@ -11,12 +11,14 @@ namespace SnackShop.API.Controllers;
 [Route("hoa-don")]
 public class HoaDonController : ControllerBase
 {
+    private readonly IHoaDonService _hoaDonService;
     private readonly IDonHangService _donHangService;
     private readonly ICurrentUser _currentUser;
 
-    public HoaDonController(IDonHangService donHangService, ICurrentUser currentUser)
+    public HoaDonController(IHoaDonService hoaDonService, IDonHangService donHangService, ICurrentUser currentUser)
     {
         _donHangService = donHangService;
+        _hoaDonService = hoaDonService;
         _currentUser = currentUser;
     }
 
@@ -28,7 +30,7 @@ public class HoaDonController : ControllerBase
     [ProducesResponseType(typeof(PagedResult<HoaDonDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll([FromQuery] HoaDonFilterRequest request, CancellationToken cancellationToken)
     {
-        var result = await _donHangService.GetAllHoaDonAsync(request, cancellationToken);
+        var result = await _hoaDonService.GetAllHoaDonAsync(request, cancellationToken);
         return Ok(result);
     }
 
@@ -40,7 +42,7 @@ public class HoaDonController : ControllerBase
     [ProducesResponseType(typeof(List<NhanVienHoaDonOptionDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetNhanVienOptions(CancellationToken cancellationToken)
     {
-        var result = await _donHangService.GetHoaDonNhanVienOptionsAsync(cancellationToken);
+        var result = await _hoaDonService.GetHoaDonNhanVienOptionsAsync(cancellationToken);
         return Ok(result);
     }
 
@@ -52,7 +54,7 @@ public class HoaDonController : ControllerBase
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> ExportExcel([FromQuery] HoaDonFilterRequest request, CancellationToken cancellationToken)
     {
-        var bytes = await _donHangService.ExportHoaDonExcelAsync(request, cancellationToken);
+        var bytes = await _hoaDonService.ExportHoaDonExcelAsync(request, cancellationToken);
         var fileName = $"DanhSach_HoaDon_{DateTime.UtcNow.AddHours(7):yyyyMMdd_HHmmss}.xlsx";
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
@@ -69,7 +71,7 @@ public class HoaDonController : ControllerBase
     {
         var userId = _currentUser.Id;
         var role = _currentUser.Role;
-        var result = await _donHangService.TraCuuHoaDonAsync(query, userId, role, cancellationToken);
+        var result = await _hoaDonService.TraCuuHoaDonAsync(query, userId, role, cancellationToken);
         return Ok(result);
     }
 
@@ -85,7 +87,7 @@ public class HoaDonController : ControllerBase
     {
         var userId = _currentUser.Id;
         var role = _currentUser.Role;
-        var result = await _donHangService.TraCuuHoaDonAsync(donHangId, userId, role, cancellationToken);
+        var result = await _hoaDonService.TraCuuHoaDonAsync(donHangId, userId, role, cancellationToken);
         return Ok(result);
     }
 
